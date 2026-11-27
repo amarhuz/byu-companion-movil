@@ -124,6 +124,7 @@
       method, headers, body: init.body ?? (req && method !== 'GET' ? await req.arrayBuffer() : undefined), signal: init.signal || req?.signal
     });
     // El código mira a veces la dirección final (tras redirecciones): la del sitio, no la del puente.
+    if (/instructure\.com$/.test(url.hostname) && (r.status === 401 || r.status === 503)) avisoLlave('caducada');
     const final = r.headers.get('x-puente-url') || url.href;
     try { Object.defineProperty(r, 'url', { value: final }); } catch { /* sin url: no importa */ }
     return r;
@@ -210,8 +211,74 @@
     cookies: { get: async () => null },
     tabs: { create: async ({ url }) => { window.open(url, '_blank'); return {}; } }
   };
-  globalThis.BYU_MOVIL = { conexion, sincronizar, RAIZ };
+  globalThis.BYU_MOVIL = { conexion, sincronizar, avisoLlave, RAIZ };
 
-  // Al abrir: lo nuevo de la nube, antes de pintar nada que dependa de ello.
-  if (conexion()) sincronizar().catch((err) => console.warn('[BYU Companion] sincronizar:', err?.message));
+  // ---------- La llave de Canvas (BYU-Pathway la limita a 30 días) ----------
+  // Se avisa unos días antes de que venza y cuando Canvas ya no la acepta; se renueva aquí mismo.
+  const DIAS = 30;
+  let avisado = false;
+  async function estadoLlave() {
+    const c = conexion();
+    if (!c) return;
+    const r = await fetchReal(`${c.url}/functions/v1/byu-puente?accion=estado`, { headers: { 'x-memoria-token': c.token } }).catch(() => null);
+    if (!r?.ok) return;
+    const e = await r.json();
+    if (!e.canvas) return avisoLlave('falta');
+    const pasados = (Date.now() - Date.parse(e.desde)) / 864e5;
+    if (pasados >= DIAS - 4) avisoLlave('vence', Math.max(0, Math.ceil(DIAS - pasados)));
+  }
+  function avisoLlave(estado, dias = 0) {
+    if (avisado || !document.body) return;
+    avisado = true;
+    const texto = estado === 'falta' ? 'Falta tu llave de Canvas.' : estado === 'caducada' ? 'Tu llave de Canvas caducó.' : dias <= 1 ? 'Tu llave de Canvas vence hoy.' : `Tu llave de Canvas vence en ${dias} días.`;
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>
+      :host { all: initial; }
+      .bar { position: fixed; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); z-index: 2147483000; display: flex; gap: 10px; align-items: center; padding: 10px 12px;
+        background: #fff7ed; color: #7c2d12; border: 1px solid #fdba74; border-radius: 12px; font: 14px/1.4 -apple-system, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+      .bar span { flex: 1; } button { font: inherit; padding: 8px 12px; border-radius: 10px; border: 0; background: #002e5d; color: #fff; }
+      .hoja { position: fixed; inset: 0; z-index: 2147483001; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; }
+      .caja { background: #fff; color: #1f2937; width: 100%; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; font: 15px/1.5 -apple-system, sans-serif; }
+      ol { padding-left: 20px; margin: 8px 0 12px; } a { color: #1d4ed8; }
+      textarea { width: 100%; box-sizing: border-box; min-height: 70px; font: 13px ui-monospace, monospace; padding: 8px; border-radius: 10px; border: 1px solid #d1d5db; }
+      .fila { display: flex; gap: 8px; margin-top: 10px; } .fila button { flex: 1; padding: 12px; } .gris { background: #e5e7eb; color: #111827; }
+      .msg { min-height: 1.4em; margin-top: 8px; font-size: 14px; }
+      @media (prefers-color-scheme: dark) { .caja { background: #1c1c1e; color: #f3f4f6; } textarea { background: #2c2c2e; color: #f3f4f6; border-color: #3a3a3c; } a { color: #60a5fa; } }
+    </style><div class="bar"><span>${texto}</span><button class="ren">Renovar</button></div>`;
+    root.querySelector('.ren').addEventListener('click', async () => {
+      const { settings = {} } = await local.get('settings');
+      const origen = settings.canvasOrigin || 'https://byupw.instructure.com';
+      const hoja = document.createElement('div');
+      hoja.className = 'hoja';
+      hoja.innerHTML = `<div class="caja"><b>Renovar la llave de Canvas</b><ol>
+        <li><a href="${origen}/profile/settings" target="_blank" rel="noreferrer">Abre tu Configuración de Canvas</a>.</li>
+        <li>Pulsa <b>+ Nuevo token de acceso</b>. Propósito: <i>BYU Companion móvil</i>. Vencimiento: la fecha más lejana que deje (30 días).</li>
+        <li>Genera el token, cópialo entero y pégalo aquí:</li></ol>
+        <textarea placeholder="Pega aquí la llave" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="fila"><button class="gris cerrar">Luego</button><button class="guardar">Guardar</button></div><div class="msg"></div></div>`;
+      root.appendChild(hoja);
+      hoja.querySelector('.cerrar').addEventListener('click', () => hoja.remove());
+      hoja.querySelector('.guardar').addEventListener('click', async () => {
+        const msg = hoja.querySelector('.msg');
+        const token = hoja.querySelector('textarea').value.trim();
+        if (!token) { msg.textContent = 'Pega primero la llave.'; return; }
+        msg.textContent = 'Comprobando con Canvas…';
+        const c = conexion();
+        const r = await fetchReal(`${c.url}/functions/v1/byu-puente?accion=llave`, { method: 'POST', headers: { 'x-memoria-token': c.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ token, origin: origen }) }).catch(() => null);
+        const j = r ? await r.json().catch(() => ({})) : {};
+        if (!r?.ok) { msg.textContent = j.error || 'No se pudo guardar. Inténtalo otra vez.'; return; }
+        const vence = new Date(Date.now() + DIAS * 864e5).toLocaleDateString('es', { day: 'numeric', month: 'long' });
+        msg.textContent = `Lista${j.nombre ? ', ' + j.nombre : ''}. Vence hacia el ${vence}.`;
+        setTimeout(() => location.reload(), 1500);
+      });
+    });
+    document.body.appendChild(host);
+  }
+
+  // Al abrir: lo nuevo de la nube, antes de pintar nada que dependa de ello; y la llave.
+  if (conexion()) {
+    sincronizar().catch((err) => console.warn('[BYU Companion] sincronizar:', err?.message));
+    addEventListener('DOMContentLoaded', () => estadoLlave().catch(() => {}));
+  }
 })();
