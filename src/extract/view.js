@@ -1,0 +1,181 @@
+import { EXTRACT_V, extractItem, parseItemUrl } from '../core/canvas.js';
+import { getExtract, removeExtract, saveExtract, updateExtract } from '../core/library.js';
+import { fetchPage } from '../core/crawl.js';
+import { build } from '../core/canvas.js';
+import { ensureVideoTranscripts, renderAnnouncementBrief } from './announcement.js';
+import { renderResponder } from './responder.js';
+import { readAgenda, renderGatheringBrief } from './gathering.js';
+import { renderFeedback, renderRubric, wire } from './grading.js';
+import { renderMaterials } from './materials.js';
+import { renderQuizBrief, renderMock } from './quiz.js';
+import { ensureTranscript, renderReadMark, renderReadingBrief, renderReadingLinks } from './reading.js';
+import { $, OUTLINE_KINDS, S, TASK_KINDS, confirmInline, fail, note, prep, render } from './shared.js';
+import { closedNow, loadTodoStatus, paintDue, renderBrief, renderSteps, renderTramite, renderOpcional } from './task.js';
+import { renderMessage } from './message.js';
+
+// Vista de la extraccion: entrada. Carga el extracto, decide que vista aplica (tarea,
+// lectura, anuncio, Gathering, devocional, cuestionario) y arranca sus modulos. Cada
+// vista vive en su archivo; el estado comun y las utilidades, en shared.js.
+
+init().catch(fail);
+
+export // Una lectura de Canvas guardada antes de que la vista abriera la leccion real (sin el
+// campo `lessonUrl`): se vuelve a extraer una vez, con la leccion dentro.
+// Una lectura extraida con reglas anteriores (sin `lessonUrl`, o de otra version de la
+// extraccion) se vuelve a extraer al abrirla: si el contenido cambia, Destacados y version
+// corta se rehacen sobre el contenido bueno.
+async function refreshOldReading() {
+  if (S.data.lessonUrl !== undefined && S.data.extractV === EXTRACT_V) return;
+  const ref = parseItemUrl(S.data.url);
+  if (!ref || ref.kind !== 'pages') return;
+  try {
+    const fresh = await extractItem(ref);
+    if (S.data.due && !fresh.due) fresh.due = S.data.due;
+    const id = await saveExtract(fresh);
+    S.data = await getExtract(id);
+    S.esUnits = null; S.parsed = null;
+    render();
+  } catch (err) { console.warn('[BYU Companion] no se pudo refrescar la lectura:', err?.message); }
+}
+
+// Empezar de cero: fuera todo lo generado y lo trabajado de esta pagina (Destacados, version
+// corta, material, preguntas, respuestas, entregable, calificacion), se vuelve a extraer de
+// Canvas y se abre limpia, como si nunca se hubiera abierto. Las marcas de leida (por
+// direccion) se conservan.
+async function resetPage() {
+  const btn = $('#reset-page');
+  const ok = await confirmInline(btn, '¿Borrar todo lo generado y volver a extraer la página? Se pierden respuestas y entregable.');
+  if (!ok) return;
+  $('#menu').open = false;
+  btn.disabled = true; btn.textContent = 'Extrayendo de nuevo…';
+  try {
+    const ref = parseItemUrl(S.data.url);
+    let fresh;
+    if (ref) fresh = await extractItem(ref);
+    else { const page = await fetchPage(S.data.url, S.data.title); fresh = build({ url: S.data.url, title: page.title, kind: 'Lectura', meta: (S.data.meta || []).filter(([k]) => k === 'Curso' || k === 'Sitio'), sections: [{ title: 'Contenido', body: page.text }] }); }
+    if (S.data.due && !fresh.due) fresh.due = S.data.due;
+    await removeExtract(S.data.id);
+    const id = await saveExtract(fresh);
+    location.replace(`view.html?id=${encodeURIComponent(id)}`);
+  } catch (err) {
+    btn.disabled = false; btn.textContent = 'Empezar de cero';
+    note('No se pudo volver a extraer: ' + (err?.message || err));
+  }
+}
+
+async function init() {
+  const params = new URLSearchParams(location.search);
+  // Un mensaje de la bandeja tiene su propia vista.
+  if (params.get('msg')) { wire(); await renderMessage(params.get('msg')); return; }
+  const id = params.get('id') || '';
+  S.hintsSeen = (await chrome.storage.local.get('hintsSeen')).hintsSeen || {};
+  S.data = id ? await getExtract(id) : null;
+  if (!S.data || !S.data.markdown) {
+    // Sin extracto que mostrar: a la Memoria.
+    if (!id) { location.replace('../library/library.html'); return; }
+    for (const sel of ['.lang', '#out']) $(sel).hidden = true;
+    throw new Error('Esta página ya no está guardada. Ábrela desde Guardado o vuelve a guardarla desde la página.');
+  }
+  // Para la metrica por tarea: cuando se abrio por primera vez (el fin es la descarga).
+  if (!S.data.openedAt) { S.data.openedAt = Date.now(); updateExtract(S.data.id, { openedAt: S.data.openedAt }).catch(() => {}); }
+  document.title = S.data.title || 'Tarea';
+  $('#doc-title').textContent = S.data.title || 'Tarea';
+  $('#doc-link').textContent = S.data.url || '';
+  $('#doc-link').href = S.data.url || '#';
+  wire();
+  $('#reset-page')?.addEventListener('click', resetPage);
+  render();
+  // El estado de entrega no depende del material: se pide a la vez (P2/P6). La vista
+  // pinta la fecha con lo que sepa y la corrige al llegar.
+  const status = loadTodoStatus().then(() => { renderReadMark(); paintDue(); if (OUTLINE_KINDS.has(S.data.kind)) renderSteps(); });
+  renderReadMark();
+  // Material primero (el briefing lo lee); luego el briefing; el desarrollo se genera
+  // cuando Daniel lo pide; la rubrica aparece al calificar.
+  if (S.data.kind === 'Gathering') {
+    // Gathering: de que va la reunion, que preparar y reportar la asistencia.
+    $('#out').hidden = true; $('.lang').hidden = true;
+    await renderMaterials(false, 'Para el Gathering');
+    await readAgenda();
+    renderGatheringBrief();
+    return;
+  }
+  if (S.data.kind === 'Cuestionario') {
+    // Cuestionario: que evalua y con que se repasa. Sin texto debajo, sin desarrollo.
+    $('#out').hidden = true; $('.lang').hidden = true;
+    await renderMaterials(false, 'Para estudiar');
+    renderQuizBrief();
+    renderMock();
+    return;
+  }
+  if (S.data.kind === 'Anuncio') {
+    // Anuncio de la instructora: se transcriben sus videos y se dice si vale la pena verlos.
+    await ensureVideoTranscripts();
+    renderAnnouncementBrief();
+    return;
+  }
+  // Un tramite (encuesta, reporte, check-in) no lleva material ni desarrollo: una nota de
+  // que piden y el boton para hacerlo en Canvas.
+  if (S.data.tramite && TASK_KINDS.has(S.data.kind)) { renderTramite(); return; }
+  // Lo opcional (practicas, vocabulario, listening): lo minimo, y un boton por si aun asi
+  // quiere hacerlo; entonces se abre la vista completa que le toque.
+  if (S.data.opcional && !S.data.tramite && !S.data.showFull) { renderOpcional(); return; }
+  // En una tarea el enunciado original va plegado: lo que hace falta esta en Destacados.
+  if (OUTLINE_KINDS.has(S.data.kind) && !S.data.tramite && !S.data.opcional) {
+    const fold = $('#docfold');
+    fold.hidden = false;
+    const sync = () => { $('#out').hidden = !fold.open; };
+    fold.addEventListener('toggle', sync);
+    sync();
+  }
+  const isTask = OUTLINE_KINDS.has(S.data.kind) && !S.data.tramite && !S.data.opcional;
+  if (isTask) { prep('material', S.data.materials && !S.data.materialsPartial ? 'done' : 'now'); prep('Destacados', S.data.briefing && S.data.briefingKind === 'task' ? 'done' : 'wait'); prep('preguntas', S.data.preguntas ? 'done' : 'wait'); }
+  if (TASK_KINDS.has(S.data.kind)) await renderMaterials();
+  if (isTask) prep('material', 'done');
+  if (S.data.kind === 'Lectura' || S.data.kind === 'Devocional') { await refreshOldReading(); await ensureTranscript(); renderReadingBrief(); renderReadingLinks(); return; }
+  // Las preguntas de Responder esperan a que los Destacados adjunten las lecciones que
+  // mandan estudiar (P5): si ya estaban hechos, no esperan nada.
+  const hadBrief = !!(S.data.briefing && S.data.briefingKind === 'task');
+  if (isTask && !hadBrief) prep('Destacados', 'now');
+  const briefP = renderBrief().then(() => { if (isTask) prep('Destacados', 'done'); });
+  if (!hadBrief) await briefP;
+  await status;
+  // Un tramite (encuesta, reporte, check-in) no se desarrolla ni se califica: se hace en
+  // Canvas en dos minutos. Lo opcional se marca para poder saltarlo.
+  if (S.data.tramite || S.data.opcional) {
+    $('#doc-title').insertAdjacentHTML('beforeend', ` <span class="flag">${S.data.tramite ? 'trámite' : 'opcional'}</span>`);
+  }
+  await refreshRubric();
+  renderFeedback().catch((err) => console.warn('[BYU Companion] grader:', err?.message));
+  // Vencida pero aun abierta en Canvas: es una tarea mas, con todo su desarrollo (la linea de
+  // entrega dice hasta cuando la aceptan). Solo se pliega lo entregado o lo ya cerrado.
+  const closed = closedNow();
+  if ((S.todoStatus?.done || closed) && OUTLINE_KINDS.has(S.data.kind)) {
+    // Ya entregada, o cerrada sin entregar: el desarrollo y la rubrica sobran. Si trabajo
+    // aqui, puede verlos.
+    const box = $('#outline');
+    if (S.data.respuestas || S.data.campos || S.data.archivo || S.data.grading) {
+      box.hidden = false;
+      box.innerHTML = closed
+        ? `<h2>Cerrada</h2><p class="wait">Venció y Canvas ya no la acepta. <button class="ghost" id="show-work">Ver lo que desarrollaste aquí</button></p>`
+        : `<h2>Tarea entregada</h2><p class="wait">Ya la entregaste. <button class="ghost" id="show-work">Ver lo que desarrollaste aquí</button></p>`;
+      $('#show-work').addEventListener('click', () => { renderResponder(); renderRubric(); });
+    }
+    return;
+  }
+  if (OUTLINE_KINDS.has(S.data.kind)) { if (isTask && !S.data.preguntas) prep('preguntas', 'now'); renderResponder().then(() => { if (isTask) { prep('preguntas', 'done'); setTimeout(() => { for (const k of ['material', 'Destacados', 'preguntas']) prep(k, null); }, 1500); } }); }
+  else for (const k of ['material', 'Destacados', 'preguntas']) prep(k, null);
+  renderRubric();
+  renderSteps();
+}
+
+// Las extracciones de antes guardaban la rubrica sin niveles: se vuelve a leer de Canvas.
+export async function refreshRubric() {
+  if (!S.data.rubric?.length || S.data.rubric.some((r) => r.niveles?.length) || !S.data.courseId || !S.data.canvasId) return;
+  try {
+    const fresh = await extractItem({ origin: new URL(S.data.url).origin, courseId: S.data.courseId, kind: S.data.canvasKind, id: S.data.canvasId, url: S.data.url });
+    if (fresh.rubric?.some((r) => r.niveles?.length)) {
+      S.data.rubric = fresh.rubric; S.data.rubricEs = null;
+      await updateExtract(S.data.id, { rubric: S.data.rubric, rubricEs: null });
+    }
+  } catch (err) { console.warn('[BYU Companion] rubrica:', err?.message); }
+}

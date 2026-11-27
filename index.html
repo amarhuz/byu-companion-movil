@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="BYU Companion" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="movil/icono-180.png" />
+  <title>BYU Companion</title>
+  <link rel="stylesheet" href="src/ui/tokens.css" />
+  <script src="movil/plataforma.js"></script>
+  <style>
+    body { margin: 0; padding: max(24px, env(safe-area-inset-top)) 20px 32px; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    main { max-width: 480px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 8px 0 4px; }
+    p { color: var(--soft); line-height: 1.5; }
+    textarea { width: 100%; min-height: 96px; font: 14px ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-sizing: border-box; }
+    button { width: 100%; margin-top: 12px; padding: 14px; font-size: 16px; border-radius: 12px; }
+    .msg { min-height: 1.5em; margin-top: 10px; }
+    .bad { color: var(--warn); }
+  </style>
+</head>
+<body>
+  <main id="conectar" hidden>
+    <h1>Conectar este teléfono</h1>
+    <p>En la computadora, abre Opciones de la extensión › <b>Tu plataforma en el teléfono</b> › <b>Copiar código de conexión</b>. Luego pégalo aquí (una sola vez).</p>
+    <textarea id="codigo" placeholder="Pega aquí el código" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button class="primary" id="guardar">Conectar</button>
+    <p class="msg" id="msg"></p>
+  </main>
+  <script type="module">
+    import { saveSettings } from './src/core/settings.js';
+    const destino = 'src/panel/panel.html';
+    if (BYU_MOVIL.conexion()) location.replace(destino);
+    else document.getElementById('conectar').hidden = false;
+    document.getElementById('guardar').addEventListener('click', async () => {
+      const msg = document.getElementById('msg');
+      msg.className = 'msg'; msg.textContent = 'Conectando…';
+      try {
+        // El código: base64 de { t: código de acceso, a: ajustes sin secretos }.
+        const raw = document.getElementById('codigo').value.trim().replace(/\s+/g, '');
+        const { t, a = {} } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), (c) => c.charCodeAt(0))));
+        if (!t || t.length < 24) throw new Error('El código no está completo.');
+        const s = await saveSettings({ ...a, supabase: { token: t } });
+        localStorage.setItem('byu-conexion', JSON.stringify({ url: s.supabase.url, key: s.supabase.key, token: t }));
+        await BYU_MOVIL.sincronizar();
+        location.replace(destino);
+      } catch (err) {
+        localStorage.removeItem('byu-conexion');
+        msg.className = 'msg bad';
+        msg.textContent = 'No se pudo conectar: ' + (err?.message || err);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,272 @@
+// La API de Canvas sin DOM: lo que sirve igual en una pagina de la extension y en el
+// service worker (que no tiene DOMParser). Todo con la sesion del navegador (cookies),
+// solo lecturas. Lo que convierte HTML a texto vive en canvas.js.
+
+export const ITEM_URL = /^(https:\/\/[^/]+)\/courses\/(\d+)\/(assignments|pages|discussion_topics|quizzes)\/([^/?#]+)/;
+
+export async function api(origin, path) {
+  const r = await fetch(`${origin}/api/v1${path}`, { credentials: 'include', headers: { Accept: 'application/json' } });
+  if (r.status === 401 || r.redirected && /login|auth/.test(r.url)) throw Object.assign(new Error('La sesión de Canvas caducó: abre Canvas e inicia sesión.'), { code: 'canvas-login' });
+  if (!r.ok) throw new Error(`Canvas respondió ${r.status} en ${path}`);
+  return JSON.parse((await r.text()).replace(/^while\(1\);?/, ''));
+}
+
+// Listas largas: Canvas pagina con la cabecera Link. Se siguen hasta `max` páginas.
+export async function apiAll(origin, path, max = 6) {
+  const out = [];
+  let url = `${origin}/api/v1${path}`;
+  for (let i = 0; i < max && url; i++) {
+    const r = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' } });
+    if (r.status === 401) throw Object.assign(new Error('La sesión de Canvas caducó: abre Canvas e inicia sesión.'), { code: 'canvas-login' });
+    if (!r.ok) throw new Error(`Canvas respondió ${r.status} en ${path}`);
+    out.push(...JSON.parse((await r.text()).replace(/^while\(1\);?/, '')));
+    const next = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get('Link') || '');
+    url = next ? next[1] : null;
+  }
+  return out;
+}
+
+export const isGathering = (title) => /\bgathering\b/i.test(String(title || ''));
+export const isDevotional = (title) => /\bdevotional\b/i.test(String(title || ''));
+// Burocracia y extras: encuestas, reportes de asistencia, practicas opcionales.
+export const isTramite = (title) => /\b(survey|encuesta|attendance|check-?in|report)\b/i.test(String(title || '')) && !/\bapplication activity\b/i.test(String(title || ''));
+export const isOpcional = (title) => /\b(optional|practice|vocabulary list|typing skills|listening and speaking)\b/i.test(String(title || ''));
+
+export function parseItemUrl(url) {
+  const m = ITEM_URL.exec(url || '');
+  return m ? { origin: m[1], courseId: m[2], kind: m[3], id: m[4], url: m[0] } : null;
+}
+
+export function absolute(origin, url) {
+  if (!url) return '';
+  try { return new URL(url, origin).href; } catch { return url; }
+}
+
+export function when(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' }); } catch { return String(iso); }
+}
+
+// ---------- Lo pendiente ----------
+
+export async function listCourses(origin) {
+  const list = await apiAll(origin, '/courses?enrollment_state=active&include[]=term&per_page=50');
+  return list.filter((c) => c.name).map((c) => ({ id: String(c.id), name: c.name, code: c.course_code || '', term: c.term?.name || '' }));
+}
+
+// Lo que hay que hacer, de todos los cursos. Primero el planificador de Canvas (una sola
+// lista con tareas, discusiones, cuestionarios y su estado de entrega); si la institución
+// lo tiene apagado, se recorren las tareas de cada curso.
+export async function listTodo(origin, { daysBack = 21, daysAhead = 60 } = {}) {
+  const now = Date.now();
+  const start = new Date(now - daysBack * 864e5).toISOString();
+  const end = new Date(now + daysAhead * 864e5).toISOString();
+  let items = null;
+  try {
+    const raw = await apiAll(origin, `/planner/items?start_date=${start}&end_date=${end}&per_page=50`);
+    items = raw.map((i) => fromPlanner(i, origin)).filter(Boolean);
+  } catch (err) {
+    if (err.code === 'canvas-login') throw err;
+    console.warn('[BYU Companion] planificador no disponible, se leen las tareas por curso:', err.message);
+  }
+  if (!items) {
+    items = [];
+    for (const c of await listCourses(origin)) {
+      const list = await apiAll(origin, `/courses/${c.id}/assignments?include[]=submission&order_by=due_at&per_page=100`).catch(() => []);
+      for (const a of list) items.push(fromAssignment(a, c));
+    }
+  }
+  const seen = new Set();
+  return items
+    .filter((it) => { const k = it.url || it.title; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => (a.due ? Date.parse(a.due) : Infinity) - (b.due ? Date.parse(b.due) : Infinity));
+}
+
+// Lo que cuenta como pendiente. Los anuncios y las notas no son tareas: fuera.
+const PLANNABLE = { assignment: 'Tarea', discussion_topic: 'Discusión', quiz: 'Cuestionario', wiki_page: 'Lectura', calendar_event: 'Evento' };
+
+function fromPlanner(i, origin) {
+  const type = i.plannable_type;
+  if (!PLANNABLE[type]) return null;
+  const p = i.plannable || {};
+  const s = i.submissions && typeof i.submissions === 'object' ? i.submissions : {};
+  // Lecturas y eventos no se "entregan": valen la marca de completado del planificador de
+  // Canvas y, para los eventos, que ya hayan pasado.
+  const dueMs = Date.parse(p.due_at || i.plannable_date || '');
+  const done = !!i.planner_override?.marked_complete || !!s.submitted || !!s.excused
+    || (type === 'calendar_event' && dueMs < Date.now());
+  // El planificador da los enlaces sin dominio ("/courses/1/assignments/2").
+  const url = i.html_url ? new URL(i.html_url, origin).href : '';
+  const ref = parseItemUrl(url);
+  return {
+    key: `${type}:${i.plannable_id}`,
+    kind: type === 'quiz' && isGathering(p.title) ? 'Gathering' : type === 'wiki_page' && isDevotional(p.title) ? 'Devocional' : PLANNABLE[type],
+    title: p.title || p.name || '(sin título)',
+    course: i.context_name || '',
+    courseId: i.course_id != null ? String(i.course_id) : (ref?.courseId || ''),
+    due: p.due_at || i.plannable_date || '',
+    points: p.points_possible ?? null,
+    url,
+    ref,
+    submitted: done,
+    graded: !!s.graded,
+    missing: !!s.missing,
+    late: !!s.late,
+    excused: !!s.excused
+  };
+}
+
+// Entregada de verdad: con fecha de envio, exenta, enviada o en revision, o calificada sin
+// estar "missing". Una tarea vencida sin entregar puede salir "graded" con el 0 que pone Canvas
+// por falta (W05 Managing Finances, 03-10: la vista decia "Ya la entregaste" y escondia Responder).
+// Calificada sin envio: lo que no se entrega en linea, si; lo que se sube, solo si la profesora
+// le dio puntos. El 0 por falta se queda aunque la profesora mueva la fecha, y entonces Canvas
+// ya no lo marca "missing" (W06 Informative Essay, 13-10: fecha nueva al 17, el 0 del 11 sin
+// "missing": salia entregada y la vista escondia Responder).
+export function isDelivered(s, types = []) {
+  if (!s) return false;
+  if (s.excused || s.submitted_at || ['submitted', 'pending_review'].includes(s.workflow_state)) return true;
+  if (s.workflow_state !== 'graded') return false;
+  const offline = types.length > 0 && types.every((t) => ['none', 'on_paper', 'not_graded'].includes(t));
+  return offline || (Number(s.score) > 0 && !s.missing);
+}
+
+function fromAssignment(a, c) {
+  const s = a.submission || {};
+  const done = isDelivered(s, a.submission_types || []);
+  const kind = a.quiz_id ? (isGathering(a.name) ? 'Gathering' : 'Cuestionario') : a.discussion_topic ? 'Discusión' : 'Tarea';
+  return {
+    key: `assignment:${a.id}`,
+    kind,
+    title: a.name || '(sin título)',
+    course: c.name,
+    courseId: c.id,
+    due: a.due_at || '',
+    points: a.points_possible ?? null,
+    url: a.html_url || '',
+    ref: parseItemUrl(a.html_url),
+    submitted: done,
+    graded: s.workflow_state === 'graded',
+    missing: !!s.missing || (!done && !!a.due_at && Date.parse(a.due_at) < Date.now()),
+    late: !!s.late,
+    excused: !!s.excused
+  };
+}
+
+// ---------- Anuncios y calificaciones, en crudo (sin DOM) ----------
+
+// Los anuncios de los cursos activos, con el HTML del mensaje tal cual.
+export async function listAnnouncementsRaw(origin, { daysBack = 120, courses = null } = {}) {
+  courses = courses || await listCourses(origin);
+  if (!courses.length) return { courses, raw: [] };
+  const start = new Date(Date.now() - daysBack * 864e5).toISOString().slice(0, 10);
+  const end = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const codes = courses.map((c) => `context_codes[]=course_${c.id}`).join('&');
+  const raw = await apiAll(origin, `/announcements?${codes}&start_date=${start}&end_date=${end}&per_page=50`);
+  return { courses, raw: raw.filter((a) => a.title) };
+}
+
+// Los videos del reproductor de Canvas incrustados en un HTML.
+export function videosOf(html) {
+  const out = [];
+  const seen = new Set();
+  for (const m of String(html || '').matchAll(/media_attachments_iframe\/(\d+)/g)) {
+    if (seen.has(m[1])) continue;
+    seen.add(m[1]);
+    out.push({ id: m[1], key: 'canvas:' + m[1], title: '' });
+  }
+  return out;
+}
+
+// Texto aproximado de un HTML sin DOM (para contar y para el service worker).
+export const stripHtml = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+
+// Anuncios listos para la lista de Que toca y para el aviso del icono.
+export async function listAnnouncements(origin, opts) {
+  const { courses, raw } = await listAnnouncementsRaw(origin, opts);
+  const byId = new Map(courses.map((c) => [c.id, c.name]));
+  return raw.map((a) => {
+    const courseId = String(a.context_code || '').replace('course_', '');
+    return {
+      id: String(a.id), courseId, course: byId.get(courseId) || courseId, title: a.title,
+      posted: a.posted_at || a.created_at || '',
+      url: absolute(origin, a.html_url) || `${origin}/courses/${courseId}/discussion_topics/${a.id}`,
+      videos: videosOf(a.message).length,
+      chars: stripHtml(a.message).length
+    };
+  }).sort((a, b) => Date.parse(b.posted || 0) - Date.parse(a.posted || 0));
+}
+
+// Entregas calificadas por una persona (grader positivo) con comentario, de todos los
+// cursos activos. Sin DOM: el texto del comentario va en crudo.
+export async function listFeedback(origin, courses = null) {
+  courses = courses || await listCourses(origin);
+  const out = [];
+  for (const c of courses) {
+    const subs = await apiAll(origin, `/courses/${c.id}/students/submissions?student_ids[]=self&include[]=submission_comments&include[]=assignment&per_page=100`).catch(() => []);
+    for (const s of subs) {
+      if (s.workflow_state !== 'graded' || !(s.grader_id > 0)) continue;
+      const comments = (s.submission_comments || []).filter((x) => x.comment && x.author_id !== s.user_id);
+      if (!comments.length) continue;
+      out.push({ id: String(s.id), courseId: String(c.id), course: c.name, assignmentId: String(s.assignment_id), title: s.assignment?.name || 'Tarea', url: absolute(origin, s.assignment?.html_url) || `${origin}/courses/${c.id}/assignments/${s.assignment_id}`, score: s.score, points: s.assignment?.points_possible, gradedAt: s.graded_at || '', by: comments[0].author_name || '' });
+    }
+  }
+  return out.sort((a, b) => Date.parse(b.gradedAt || 0) - Date.parse(a.gradedAt || 0));
+}
+
+// ---------- Mensajes de la bandeja (Canvas Inbox) ----------
+
+// Conversaciones de la bandeja, las mas nuevas primero. `state` es el de Canvas (unread/read).
+export async function listConversations(origin) {
+  const raw = await apiAll(origin, '/conversations?scope=inbox&per_page=50', 2);
+  return raw.map((c) => ({
+    id: String(c.id),
+    subject: c.subject || '(sin asunto)',
+    state: c.workflow_state,
+    at: c.last_message_at || '',
+    last: String(c.last_message || '').trim(),
+    from: (c.participants || []).filter((p) => p.name && !/molina/i.test(p.name)).map((p) => p.name).join(', '),
+    course: c.context_name || '',
+    count: c.message_count || 0,
+    url: `${origin}/conversations#filter=type=inbox&byu-open=${encodeURIComponent(c.subject || '')}`
+  })).sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0));
+}
+
+// Una conversacion entera: mensajes en orden cronologico con autor.
+export async function getConversation(origin, id) {
+  // Sin marcarlo como leido en Canvas: leerlo aqui no cambia nada alla.
+  const c = await api(origin, `/conversations/${id}?auto_mark_as_read=false`);
+  const names = new Map((c.participants || []).map((p) => [String(p.id), p.name]));
+  return {
+    id: String(c.id), subject: c.subject || '(sin asunto)', course: c.context_name || '', url: `${origin}/conversations#filter=type=inbox&byu-open=${encodeURIComponent(c.subject || '')}`,
+    messages: (c.messages || []).slice().reverse().map((m) => ({ by: names.get(String(m.author_id)) || 'Alguien', at: m.created_at || '', body: String(m.body || '').replace(/\r/g, '').trim() }))
+  };
+}
+
+// ---------- Nota del curso ----------
+
+// Lo que llevas y lo que hace falta para el 74 % (nota minima para pasar a PC102). Solo
+// cuadra en cursos por puntos (sin grupos ponderados); si son ponderados, se da la nota
+// actual sin el calculo de lo que falta.
+export async function courseGrade(origin, course) {
+  const [enr, info, assigns] = await Promise.all([
+    api(origin, `/courses/${course.id}/enrollments?user_id=self`).catch(() => []),
+    api(origin, `/courses/${course.id}`).catch(() => ({})),
+    apiAll(origin, `/courses/${course.id}/assignments?include[]=submission&per_page=100`).catch(() => [])
+  ]);
+  const g = (enr.find((e) => e.type === 'StudentEnrollment') || {}).grades || {};
+  const weighted = !!info.apply_assignment_group_weights;
+  let earned = 0, gradedPossible = 0, totalPossible = 0;
+  for (const a of assigns) {
+    if (a.omit_from_final_grade || !a.published) continue;
+    const pts = +a.points_possible || 0;
+    totalPossible += pts;
+    const s = a.submission;
+    if (s && s.workflow_state === 'graded' && s.score != null && !s.excused) { earned += +s.score; gradedPossible += pts; }
+    else if (s?.excused) totalPossible -= pts;
+  }
+  const PASS = 0.74;
+  const need = Math.max(0, Math.ceil(PASS * totalPossible - earned));
+  const remaining = totalPossible - gradedPossible;
+  return { courseId: String(course.id), course: course.name, score: g.current_score ?? null, grade: g.current_grade || '', weighted, earned, gradedPossible, totalPossible, remaining, needForPass: weighted ? null : need, canPass: weighted ? null : need <= remaining };
+}

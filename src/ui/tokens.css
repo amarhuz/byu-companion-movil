@@ -1,0 +1,193 @@
+/* El sistema visual de la extensión: una sola fuente de verdad para las cinco páginas.
+   Estilo de referencia: Apple (tipografía del sistema, aire, poco color, jerarquía por
+   peso y tamaño). Colores en claro y en oscuro siguiendo al sistema. Seis tamaños de
+   letra; espaciado en múltiplos de 4; tres botones. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Color */
+  --ink: #1d1d1f;          /* texto principal */
+  --soft: #6e6e73;         /* texto secundario */
+  --soft-2: #48484a;       /* texto de apoyo (citas, notas) */
+  --line: #d2d2d7;         /* bordes */
+  --line-2: #e8e8ed;       /* separadores suaves */
+  --bg: #f5f5f7;           /* fondo de página */
+  --surface: #ffffff;      /* tarjetas */
+  --panel: #f5f5f7;        /* cajas dentro de tarjetas */
+  --fill: #e8e8ed;         /* relleno de etiquetas y hover */
+  --btn: #ffffff;          /* boton secundario */
+  --btn-line: #d2d2d7;
+  --btn-hover: #e8e8ed;
+  --accent: #0071e3;       /* acción principal y enlaces */
+  --accent-bg: #e8f1fd;
+  --accent-ink: #ffffff;
+  --ok: #1d7a3e;
+  --ok-bg: #e5f4ea;
+  --warn: #c0392b;
+  --warn-bg: #fbeae8;
+  --amber: #8a5a00;
+  --amber-bg: #fff4dd;
+  --amber-line: #e0b35a;
+  --focus: #0071e3;
+
+  /* Tipografía */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --fs-1: 12px;   /* etiquetas, notas al pie */
+  --fs-2: 13px;   /* botones, ayudas, metadatos */
+  --fs-3: 15px;   /* cuerpo de listas y controles */
+  --fs-4: 17px;   /* cuerpo de lectura */
+  --fs-5: 20px;   /* títulos de sección */
+  --fs-6: 24px;   /* título de página */
+
+  /* Espacio y forma */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --r-1: 6px; --r-2: 10px; --r-3: 14px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 16px rgba(0, 0, 0, .05);
+  --ease: 160ms ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f5f5f7;
+    --soft: #98989d;
+    --soft-2: #c7c7cc;
+    --line: #3a3a3c;
+    --line-2: #2c2c2e;
+    --bg: #0f0f11;
+    --surface: #1c1c1e;
+    --panel: #2c2c2e;
+    --fill: #3a3a3c;
+    /* En oscuro, el boton secundario va mas claro que la caja donde esta (como los del Mac):
+       mas oscuro parecia hundido y mas pequeno que el azul, aunque midiera lo mismo (25-09). */
+    --btn: #3a3a3c;
+    --btn-line: #48484a;
+    --btn-hover: #48484a;
+    --accent: #2997ff;
+    --accent-bg: #0a2a4a;
+    --accent-ink: #ffffff;
+    --ok: #4cd964;
+    --ok-bg: #0f2a17;
+    --warn: #ff6b5e;
+    --warn-bg: #3a1512;
+    --amber: #ffb340;
+    --amber-bg: #2e2208;
+    --amber-line: #8a6a2a;
+    --focus: #2997ff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .35);
+  }
+}
+
+/* ---------- base ---------- */
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-3)/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); }
+::selection { background: var(--accent-bg); }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-1); }
+button:focus:not(:focus-visible), a:focus:not(:focus-visible) { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- botones: principal, secundario, discreto ---------- */
+
+button, .btn {
+  font: inherit; font-size: var(--fs-2); font-weight: 500; line-height: 16px; /* = el alto del icono: con o sin icono, la misma altura */
+  padding: 7px 14px; border: 1px solid var(--btn-line); border-radius: 999px;
+  background: var(--btn); color: var(--ink); cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  transition: background var(--ease), border-color var(--ease), color var(--ease), opacity var(--ease);
+}
+button:hover, .btn:hover { background: var(--btn-hover); }
+button:disabled { opacity: .45; cursor: default; }
+button:disabled:hover { background: var(--btn); }
+button.primary, .btn.primary, .btn.hot { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.primary:hover, .btn.primary:hover, .btn.hot:hover { background: var(--accent); filter: brightness(1.08); }
+button.ghost, .btn.ghost, button.act, button.link { background: none; border-color: transparent; color: var(--accent); padding: 4px 8px; }
+button.ghost:hover, button.act:hover, button.link:hover { background: var(--accent-bg); }
+button.tiny, .btn.small, .btn.tiny { font-size: var(--fs-1); padding: 3px 10px; }
+button.danger { color: var(--warn); border-color: var(--warn); background: none; }
+button.danger:hover { background: var(--warn-bg); }
+/* Botón de icono: cuadrado, sin texto. */
+button.icon, .icon-btn { padding: 6px; width: 30px; height: 30px; justify-content: center; border-color: transparent; background: none; color: var(--soft); }
+button.icon:hover, .icon-btn:hover { background: var(--fill); color: var(--ink); }
+button svg, .btn svg { width: 16px; height: 16px; flex: none; }
+
+/* Progreso dentro del botón pulsado */
+button.busy { position: relative; padding-left: 30px; opacity: .9; cursor: progress; }
+button.busy::before { content: ''; position: absolute; left: 11px; top: 50%; width: 12px; height: 12px; margin-top: -7px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: byu-spin .8s linear infinite; }
+@keyframes byu-spin { to { transform: rotate(360deg); } }
+
+/* Segmentado (pestañas de dos o tres opciones) */
+.segmented { display: inline-flex; padding: 2px; background: var(--fill); border-radius: 999px; gap: 2px; }
+.segmented button { border: 0; background: none; color: var(--soft); padding: 5px 12px; border-radius: 999px; }
+.segmented button:hover { background: none; color: var(--ink); }
+.segmented button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+
+/* ---------- campos ---------- */
+
+input[type=text], input[type=url], input[type=search], input[type=password], textarea, select {
+  font: inherit; font-size: var(--fs-3); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-2); padding: 8px 10px;
+}
+textarea { line-height: 1.5; resize: vertical; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+
+/* ---------- etiquetas: neutras; color solo para estado ---------- */
+
+.tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--soft); font-size: var(--fs-1); line-height: 1.4; font-weight: 500; }
+.tag.ok { background: var(--ok-bg); color: var(--ok); }
+.tag.late, .tag.warn { background: var(--warn-bg); color: var(--warn); }
+.tag.Nota { background: var(--ok-bg); color: var(--ok); }
+
+/* ---------- barra superior y tarjetas ---------- */
+
+.bar { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--sp-4); align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--line-2); }
+.who { display: flex; flex-direction: column; min-width: 0; }
+.src { font-size: var(--fs-1); color: var(--soft); }
+.acts { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.msg { margin: var(--sp-3) 20px 0; font-size: var(--fs-2); color: var(--soft); }
+.msg a { color: var(--accent); }
+
+.card { background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-3); box-shadow: var(--shadow); }
+.empty, .wait { color: var(--soft); font-size: var(--fs-3); }
+
+/* Confirmación en línea (sustituye a confirm()) */
+.confirm { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2); color: var(--soft); }
+.confirm button { padding: 3px 10px; font-size: var(--fs-1); }
+
+/* Ayuda que desaparece tras el primer uso */
+.hint.seen { display: none; }
+
+svg.ic { vertical-align: -3px; }
+a svg.ic { margin-left: 2px; opacity: .8; }
+
+/* ---------- menú ··· (details nativo, sin JS) ---------- */
+.menu { position: relative; }
+.menu > summary { list-style: none; cursor: pointer; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu[open] > summary::after { content: ''; position: fixed; inset: 0; z-index: 4; }
+.menu .sheet { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 200px; padding: 6px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-2); box-shadow: 0 8px 30px rgba(0, 0, 0, .14); display: flex; flex-direction: column; }
+.menu .sheet button, .menu .sheet a { justify-content: flex-start; width: 100%; border: 0; border-radius: var(--r-1); background: none; color: var(--ink); padding: 8px 10px; font-weight: 400; font-size: var(--fs-2); }
+.menu .sheet a { display: flex; text-decoration: none; white-space: nowrap; }
+.menu .sheet .group { display: contents; }
+.menu .sheet button:hover, .menu .sheet a:hover { background: var(--fill); }
+.menu .sheet hr { border: 0; border-top: 1px solid var(--line-2); margin: 4px 0; }
+.menu .sheet .sub { padding: 6px 10px 2px; font-size: var(--fs-1); color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+/* El menu puede vivir dentro de un titulo en mayusculas: el desplegable va siempre en texto normal. */
+.menu .sheet { text-transform: none; letter-spacing: 0; font-weight: 400; text-align: left; }
+/* Confirmacion dentro del menu: una fila, con sus botones pequenos de verdad. */
+.menu .sheet .confirm { padding: 6px 10px; flex-wrap: wrap; max-width: 340px; line-height: 1.35; }
+.menu .sheet .confirm > span { flex: 1 1 100%; }
+.menu .sheet .confirm button { width: auto; border: 1px solid var(--line); padding: 3px 10px; }
+.menu .sheet .confirm button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* Búsqueda en la barra */
+.bar input[type=search] { width: 220px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-2); }
+.back { display: inline-flex; align-items: center; gap: 4px; color: var(--soft); text-decoration: none; font-size: var(--fs-2); padding: 6px 8px 6px 4px; border-radius: 999px; }
+.back:hover { background: var(--fill); color: var(--ink); }

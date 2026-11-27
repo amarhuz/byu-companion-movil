@@ -1,0 +1,81 @@
+@import url("../ui/tokens.css");
+
+.tabs { width: max-content; }
+.tabs button { font-weight: 600; }
+.today { margin: 26px 0 14px; font-size: var(--fs-3); color: var(--soft); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.today b { color: var(--ink); font-size: var(--fs-4); }
+.more { margin: 18px 0 0; }
+.ask { margin: 0 0 14px; font-size: var(--fs-2); color: var(--ink); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ask button { font-size: var(--fs-1); padding: 3px 10px; border-radius: 999px; }
+.more button { font-size: var(--fs-1); padding: 3px 10px; color: var(--soft); }
+.item .why { color: var(--ink); }
+.item .side .size { font-weight: 600; color: var(--ink); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { padding: 4px 10px; border-radius: 999px; font-size: var(--fs-1); }
+.chips button.on { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+
+
+.list { max-width: 86ch; margin: 22px auto 80px; padding: 0 16px; }
+h2 { font-size: var(--fs-2); text-transform: uppercase; letter-spacing: .05em; color: var(--soft); margin: 26px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+h2 .n { font-weight: 400; }
+h2 small { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: var(--fs-1); }
+h2.late { color: var(--warn); }
+h2 button { font-size: var(--fs-1); padding: 2px 8px; margin-left: auto; }
+
+.item { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 12px 14px; margin: 0 0 8px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-3); box-shadow: var(--shadow); }
+.item.done { opacity: .62; }
+.item .title { font-size: var(--fs-3); font-weight: 600; color: var(--accent); text-decoration: none; cursor: pointer; }
+.item .title:hover { text-decoration: underline; }
+.item .title.busy { color: var(--soft); cursor: progress; }
+/* Un aviso que no se abre (modelo nuevo): titulo sin aspecto de enlace */
+.item .title.plain { color: var(--ink); cursor: default; }
+.item .title.plain:hover { text-decoration: none; }
+.item .sub { grid-column: 1; font-size: var(--fs-2); color: var(--soft); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.item .side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: var(--fs-2); color: var(--soft); white-space: nowrap; }
+.item .side .due { font-weight: 600; color: var(--ink); }
+.item .side .due.late { color: var(--warn); }
+.item .side .due.soon { color: var(--amber); }
+.item .side .due.ok { color: var(--ok); }
+.chips .mod { padding: 4px 10px; font-size: var(--fs-1); border-radius: 999px; }
+.item .side a { color: var(--soft); text-decoration: none; }
+.item .side a:hover { text-decoration: underline; }
+.empty { color: var(--soft); font-size: var(--fs-3); padding: 8px 0; }
+.tag.Nota { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+/* La lista sigue centrada como siempre; los cursos van en una columna a su izquierda y a la
+   derecha queda el mismo espacio vacio, para que el centro no se mueva. */
+.layout { display: grid; grid-template-columns: 260px minmax(0, 86ch) 260px; gap: 28px; justify-content: center; padding: 0 16px; }
+.layout .list { margin: 22px 0 80px; padding: 0; }
+@media (max-width: 1240px) { .layout { grid-template-columns: 260px minmax(0, 86ch); } }
+.grades { margin: 22px 0 0; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 70px; align-self: start; }
+@media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .grades { position: static; margin: 14px 0 0; } }
+
+/* Fila de Hoy: título, una línea de contexto, avance fino; Canvas discreto. La barrita no se
+   llama .bar: esa es la barra superior de la página (tokens.css) y le prestaba su relleno. */
+.item.hoy .sub .avance { display: inline-block; width: 64px; height: 4px; border-radius: 999px; background: var(--fill); vertical-align: middle; overflow: hidden; }
+.item.hoy .sub .avance i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.item.hoy .side .canvas { opacity: 0; transition: opacity var(--ease); }
+.item.hoy:hover .side .canvas, .item.hoy:focus-within .side .canvas { opacity: 1; }
+
+/* Nota del curso, compacta */
+.grade { font-size: var(--fs-2); color: var(--soft); background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-3); box-shadow: var(--shadow); padding: 10px 14px; }
+.grade .gh { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.grade .gh b { color: var(--ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.grade .now { color: var(--ok); font-weight: 700; font-size: var(--fs-3); }
+.grade .now.low { color: var(--amber); }
+.grade .letter { color: var(--soft); }
+.grade .track { position: relative; height: 5px; background: var(--fill); border-radius: 999px; overflow: visible; }
+.grade .fill { height: 100%; background: var(--ok); border-radius: 999px; }
+.grade .fill.low { background: var(--amber); }
+.grade .mark { position: absolute; top: -3px; width: 1.5px; height: 11px; background: var(--ink); opacity: .45; }
+.grade .ms { margin-top: 6px; font-size: var(--fs-1); line-height: 1.5; }
+.grade .ms .ok { color: var(--ok); font-weight: 600; }
+.grade .ms .bad { color: var(--warn); font-weight: 600; }
+
+/* Los próximos días, plegados bajo Hoy (28-09): solo para mirar el reparto. */
+.semana { margin: 14px 0 0; }
+.semana summary { cursor: pointer; color: var(--soft); font-size: var(--fs-2); }
+.semana .dia { margin: 10px 0 0; font-size: var(--fs-3); }
+.semana .dia b { display: block; font-weight: 600; margin-bottom: 2px; }
+.semana ul { margin: 0; padding-left: 18px; }
+.semana li { padding: 1px 0; }
+.semana li small { color: var(--soft); font-size: var(--fs-1); }

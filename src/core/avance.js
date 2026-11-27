@@ -1,0 +1,25 @@
+// Cuánto de una tarea ya está hecho dentro de la extensión, como fracción 0..1. Sirve para
+// que Hoy descuente lo avanzado (una tarea a medio redactar pesa menos que una sin tocar)
+// y para que "sesión 2 de 2" sea de verdad la segunda sesión.
+//
+// Reparto del esfuerzo de una tarea escrita: entender 10 %, responder las preguntas 60 %,
+// campos del entregable revisados 10 %, traducido 10 %, descargado 10 %.
+
+export function avanceDe(extract) {
+  if (!extract || !['Tarea', 'Discusión'].includes(extract.kind)) return 0;
+  // Tarea de archivo (Excel): preguntas leidas 30 %, archivo creado 80 %, descargado 100 %.
+  if (extract.preguntas?.modo === 'archivo') return extract.filled ? 1 : extract.archivo ? 0.8 : 0.3;
+  const q = extract.preguntas?.lista || [];
+  const r = extract.respuestas || {};
+  if (!q.length) return extract.briefing ? 0.05 : 0;
+  // En el juego (02-10) las respuestas vienen con lo recomendado desde que se prepara: lo
+  // que cuenta es si ya jugo (a medias) o pulso Escribir (hecho).
+  const juego = extract.preguntas?.modo === 'juego';
+  // Escribir que no llega a escribir (le faltaba algo) no cuenta como respondido.
+  const answered = juego ? (extract.campos?.es ? 1 : extract.juego?.toques || extract.juego?.medida ? 0.5 : 0) : q.filter((p) => String(r[p.id] || '').trim()).length / q.length;
+  let f = 0.1 + 0.6 * answered;
+  if (extract.campos?.es) f += 0.1;
+  if (extract.campos?.en) f += 0.1;
+  if (extract.filled) f += 0.1;
+  return Math.min(1, Math.round(f * 100) / 100);
+}

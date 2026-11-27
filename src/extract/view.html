@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../movil/icono-180.png" />
+    <script src="../../movil/plataforma.js"></script>
+    <meta charset="utf-8" />
+    <title>Tarea</title>
+    <link rel="stylesheet" href="view.css" />
+  </head>
+  <body>
+    <div class="bar">
+      <div class="who">
+        <a class="back" href="../panel/panel.html"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Hoy</a>
+        <strong id="doc-title">Abriendo…</strong>
+        <a id="doc-link" class="src" target="_blank" rel="noreferrer"></a>
+      </div>
+      <div class="acts">
+        <details class="menu" id="menu">
+          <summary class="icon-btn" aria-label="Más"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></summary>
+          <div class="sheet">
+            <span class="sub">Texto original</span>
+            <div class="segmented lang" role="group" aria-label="Idioma">
+              <button data-lang="en" class="on">Inglés</button>
+              <button data-lang="es">Español</button>
+            </div>
+            <hr />
+            <button id="copy">Copiar el texto</button>
+            <button id="dl">Descargar .md</button>
+            <button id="pdf">Imprimir / PDF</button>
+            <button id="json">Exportar esta página (JSON)</button>
+            <hr />
+            <a href="../library/library.html">Guardado</a>
+            <hr />
+            <button id="reset-page">Empezar de cero</button>
+          </div>
+        </details>
+      </div>
+    </div>
+    <p id="msg" class="msg" hidden></p>
+    <nav id="steps" class="steps" hidden></nav>
+    <p id="prep" class="prep" hidden></p>
+    <section id="feedback" class="card feedback" hidden></section>
+    <section id="brief" class="card brief" hidden></section>
+    <section id="materials" class="card materials" hidden></section>
+    <section id="short" class="card short" hidden></section>
+    <section id="mock" class="card mock" hidden></section>
+    <section id="outline" class="card outline" hidden></section>
+    <section id="rubric" class="card rubric" hidden></section>
+    <details id="docfold" class="fold" hidden><summary>Enunciado original</summary></details>
+    <main id="out" class="doc"></main>
+    <script type="module" src="view.js"></script>
+  </body>
+</html>

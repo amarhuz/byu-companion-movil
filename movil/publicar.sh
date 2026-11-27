@@ -1,0 +1,37 @@
+#!/bin/sh
+# Publica la app del teléfono (docs/14-movil.md): las mismas pantallas de la extensión (src/)
+# más movil/, en el repositorio público amarhuz/byu-companion-movil, que GitHub Pages sirve en
+# https://amarhuz.github.io/byu-companion-movil/. Solo código: ningún dato ni clave.
+#   sh movil/publicar.sh            → arma y sube
+#   sh movil/publicar.sh --local    → solo arma (para probar con un servidor local)
+set -e
+RAIZ=$(cd "$(dirname "$0")/.." && pwd)
+DEST="${BYU_MOVIL_DIR:-$HOME/Documents/byu-companion-movil}"
+mkdir -p "$DEST"
+
+# El código de la extensión, sin lo que solo vive dentro de Chrome (scripts de página, worker, offscreen).
+rsync -a --delete --exclude '.git' --exclude 'src/content/' --exclude 'src/background/' --exclude 'src/offscreen/' \
+  --include 'src/***' --include 'movil/***' --exclude '*' "$RAIZ/" "$DEST/"
+cp "$RAIZ/movil/index.html" "$RAIZ/movil/manifest.webmanifest" "$DEST/"
+touch "$DEST/.nojekyll"
+
+# Cada pantalla carga primero la plataforma del teléfono y se ajusta al ancho del iPhone.
+for f in $(find "$DEST/src" -name '*.html' -not -path '*/vendor/*'); do
+  python3 - "$f" <<'EOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+if 'movil/plataforma.js' not in s:
+    s = s.replace('<head>', '<head>\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <meta name="apple-mobile-web-app-capable" content="yes" />\n    <link rel="manifest" href="../../manifest.webmanifest" />\n    <link rel="apple-touch-icon" href="../../movil/icono-180.png" />\n    <script src="../../movil/plataforma.js"></script>', 1)
+open(p, 'w', encoding='utf-8').write(s)
+EOF
+done
+
+[ "$1" = "--local" ] && { echo "Armado en $DEST"; exit 0; }
+
+cd "$DEST"
+[ -d .git ] || { git init -q -b main; git remote add origin https://github.com/amarhuz/byu-companion-movil.git; }
+git add -A
+git commit -q -m "Publicar: $(cd "$RAIZ" && git log -1 --format='%h %s' | cut -c1-80)" || { echo "Nada nuevo que publicar."; exit 0; }
+git push -q -u origin main
+echo "Publicado: https://amarhuz.github.io/byu-companion-movil/"

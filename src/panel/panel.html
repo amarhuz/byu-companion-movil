@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../movil/icono-180.png" />
+    <script src="../../movil/plataforma.js"></script>
+    <meta charset="utf-8" />
+    <title>Qué toca</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <div class="bar">
+      <div class="who">
+        <nav class="segmented tabs"><button data-tab="hoy" class="on">Hoy</button><button data-tab="todo">Todo</button></nav>
+        <span id="stamp" class="src"></span>
+      </div>
+      <div class="acts">
+        <div id="courses" class="chips"></div>
+        <input id="q" type="search" placeholder="Buscar en lo guardado" autocomplete="off" />
+        <details class="menu" id="menu">
+          <summary class="icon-btn" aria-label="Más"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></summary>
+          <div class="sheet">
+            <button id="refresh">Actualizar desde Canvas</button>
+            <hr />
+            <div id="menu-links" class="group"></div>
+            <hr />
+            <a href="../library/library.html">Guardado</a>
+            <a href="#" id="open-options">Opciones…</a>
+          </div>
+        </details>
+      </div>
+    </div>
+    <p id="msg" class="msg" hidden></p>
+    <div class="layout">
+      <aside id="grades" class="grades" hidden></aside>
+      <main id="out" class="list"></main>
+    </div>
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

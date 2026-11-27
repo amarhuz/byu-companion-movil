@@ -1,0 +1,337 @@
+import { api, getFeedback } from '../core/canvas.js';
+import { humanError } from '../core/errores.js';
+import { parseJson } from '../core/prompts.js';
+import { getExtract, listExtracts, updateExtract } from '../core/library.js';
+import { ask, stream } from '../core/messaging.js';
+import { getSettings, heavyProvider } from '../core/settings.js';
+import { deliveryFresh, partsForGrading, partsForFix, applyFixed, renderCampos } from './campos.js';
+import { planMaterials } from './responder.js';
+import { lessonMaterials } from '../core/preparar.js';
+import { $, OUTLINE_KINDS, S, busy, escapeHtml, flash, idle, inline, note, openDone, render, slug } from './shared.js';
+import { currentMarkdown, translateAll } from './translate.js';
+import { icon } from '../ui/icons.js';
+
+// ---------- Rúbrica como lista de comprobación ----------
+
+// La rubrica se ensena como la usa el grader: cada criterio con sus niveles en fila. Tras
+// calificar, el nivel elegido queda resaltado y, solo si no es el maximo, una nota de
+// que falta. Sin casillas manuales: la nota la pone la calificacion.
+export async function renderRubric() {
+  const box = $('#rubric');
+  const rub = S.data.rubric || [];
+  if (!rub.length) { box.hidden = true; return; }
+  box.hidden = false;
+  await ensureRubricEs();
+  const g = S.data.grading || null;
+  const rowOfGrade = (i) => (g && g.rows.find((x) => x.i === i)) || null;
+  const canGrade = OUTLINE_KINDS.has(S.data.kind);
+  // Con plantilla, solo se califica un entregable generado y al dia; sin plantilla, las partes.
+  // Se califica el entregable traducido y al dia; si cambio el espanol, hay que traducir.
+  const ready = deliveryFresh();
+  const why = !ready ? (S.data.delivery ? 'Cambiaste texto: vuelve a traducir el entregable para calificarlo.' : S.data.preguntas?.modo === 'archivo' ? 'Cuando crees el archivo, aquí se califica.' : 'Cuando traduzcas el entregable, aquí se califica.') : '';
+  const gradeBtn = canGrade ? `<button class="${g ? 'act' : 'primary'}" id="grade-go" ${ready ? '' : 'disabled'}>${g ? 'Estimar de nuevo' : 'Estimar la nota'}</button>` : '';
+  // Si la rubrica se abrio "para verla", se puede volver a plegar.
+  const hideBtn = canGrade && !g && renderRubric.peek ? '<button class="ghost" id="rub-hide">Ocultar la rúbrica</button>' : '';
+  // Hasta que Daniel califica, la rubrica queda plegada: el boton y un vistazo opcional.
+  if (canGrade && !g && !renderRubric.peek) {
+    box.innerHTML = `<h2>Cómo te califican</h2><p class="wait">${why || 'El grader elige un nivel por criterio; aquí verás cuál y por qué.'}</p><p>${gradeBtn} <button class="ghost" id="rub-peek">Ver la rúbrica</button></p><p class="wait" id="grade-st" hidden></p>`;
+    $('#grade-go').addEventListener('click', grade);
+    $('#rub-peek').addEventListener('click', () => { renderRubric.peek = true; renderRubric(); });
+    return;
+  }
+  const rows = rub.map((r, i) => {
+    const es = S.data.rubricEs[i] || {};
+    const gr = rowOfGrade(i);
+    const levels = r.niveles || [];
+    const chosen = gr ? levels.findIndex((n) => +n.puntos === +gr.got) : -1;
+    const cells = levels.map((n, k) => `<div class="lvl ${k === chosen ? (+n.puntos >= +r.puntos ? 'hit full' : 'hit') : ''}"><div class="lh"><b>${k === chosen ? '✓ ' : ''}${escapeHtml(n.nombre || '')}</b><span>${escapeHtml(n.puntos)} pts</span></div><p>${escapeHtml(es.niveles?.[k] || n.texto)}</p></div>`).join('');
+    const note = gr && gr.got < gr.max && gr.comment ? `<p class="note">${escapeHtml(gr.comment)}</p>` : '';
+    const score = gr ? `<span class="score ${gr.got >= gr.max ? 'full' : 'part'}">${gr.got} / ${gr.max}</span>` : `<span class="score">${escapeHtml(r.puntos)} pts</span>`;
+    return `<div class="crit"><div class="ch"><span class="ct">${escapeHtml(es.criterio || r.criterio)}</span>${score}</div>${es.detalle ? `<p class="cd">${escapeHtml(es.detalle)}</p>` : ''}${cells ? `<div class="lvls">${cells}</div>` : ''}${note}</div>`;
+  }).join('');
+  // Es una estimacion de la extension, no la nota: "Estimación" lo dice (el parentesis que lo
+  // explicaba sobraba, 25-09), y cuando llega la real se comparan (renderFeedback). Con todo al
+  // maximo, el comentario ("Nada: está completo.") repetiria lo que dice la linea de abajo.
+  const full = g && g.total.got >= g.total.max;
+  const total = g ? `<p class="total">Estimación: <strong>${g.total.got} de ${g.total.max}</strong>${g.total.comment && !full ? `<br><span class="hint">${escapeHtml(g.total.comment)}</span>` : ''}</p>` : '';
+  const short = g && g.rows.some((r) => r.got < r.max);
+  // Un archivo de Excel no se corrige por campos: se vuelve a crear desde Responder.
+  const canFix = !S.data.archivo;
+  // Descargar y subir viven solo en el Entregable, justo encima (25-09: aquí se repetían los
+  // mismos dos botones, en el Word y en el Excel). Con todo al máximo, esta tarjeta solo lo dice,
+  // en tres palabras: el siguiente paso ya lo marca el botón azul del Entregable.
+  const nextStep = 'Todo al máximo.';
+  const log = S.data.fixLog && (!g || S.data.fixLog.at > (g.at || 0)) ? `<div class="fixlog"><b>Corregido:</b><ul>${S.data.fixLog.items.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : '';
+  box.innerHTML = `<h2>Cómo te califican ${gradeBtn}${hideBtn}</h2><p class="wait" id="grade-st" hidden></p>${why ? `<p class="wait">${why}</p>` : ''}${rows}${total}${log}${short && canGrade && canFix ? fixHtml() : ''}${short && canGrade && !canFix ? '<p class="fix">Si algo no llega al máximo, ajusta tu respuesta en Responder y pulsa «Crear el archivo de nuevo».</p>' : ''}${g && !short && canGrade ? `<p class="fix ok">${nextStep}</p>` : ''}`;
+  $('#grade-go')?.addEventListener('click', grade);
+  $('#rub-hide')?.addEventListener('click', () => { renderRubric.peek = false; renderRubric(); });
+  $('#fix-go')?.addEventListener('click', () => fix());
+  $('#fix-send')?.addEventListener('click', () => fix($('#fix-answers').value.trim()));
+}
+
+// Rubrica en espanol (criterios, detalle y niveles), traducida en local una sola vez.
+export async function ensureRubricEs() {
+  const rub = S.data.rubric || [];
+  const want = rub.reduce((n, r) => n + 2 + (r.niveles || []).length, 0);
+  if (S.data.rubricEs && S.data.rubricEs.length === rub.length && (S.data.rubricEs.n === want || !rub.some((r) => r.niveles?.length))) return;
+  const box = $('#rubric');
+  box.innerHTML = '<h2>Cómo te califican</h2><p class="wait">Traduciendo la rúbrica…</p>';
+  try {
+    const texts = rub.flatMap((r) => [r.criterio, r.detalle, ...(r.niveles || []).map((n) => n.texto)]);
+    const out = await ask('translate-many', { texts, from: 'en', target: 'es' });
+    let k = 0;
+    S.data.rubricEs = rub.map((r) => { const e = { criterio: out[k++] || r.criterio, detalle: out[k++] || r.detalle, niveles: (r.niveles || []).map((n) => out[k++] || n.texto) }; return e; });
+    S.data.rubricEs.n = want;
+  } catch {
+    S.data.rubricEs = rub.map((r) => ({ criterio: r.criterio, detalle: r.detalle, niveles: (r.niveles || []).map((n) => n.texto) }));
+  }
+  await updateExtract(S.data.id, { rubricEs: S.data.rubricEs });
+}
+
+// Comentarios anteriores del grader en este curso (de la Memoria): con ellos, la
+// calificacion proyectada se parece mas a la real.
+export async function graderHistory() {
+  const norm = (c) => String(c || '').replace(/\s|-/g, '').toUpperCase().slice(0, 5);
+  const out = [];
+  for (const e of await listExtracts()) {
+    if (e.id === S.data.id || norm(e.course) !== norm(S.data.course)) continue;
+    const full = await getExtract(e.id);
+    for (const c of full?.feedback?.comments || []) out.push({ task: e.title, score: full.feedback.score, points: full.points, text: c.text });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+// ---------- Lo que dijo el grader: nota real, rubrica marcada y comentarios ----------
+
+// Solo tareas calificadas por una persona. Se lee de Canvas al abrir, se guarda en la
+// extraccion (asi queda en la Memoria) y se marca como vista a mano, como los anuncios.
+export async function renderFeedback() {
+  if (!OUTLINE_KINDS.has(S.data.kind) || !S.data.courseId || !S.data.canvasId) return;
+  const origin = new URL(S.data.url).origin;
+  let assignmentId = S.data.canvasId;
+  if (S.data.canvasKind === 'discussion_topics') { const d = await api(origin, `/courses/${S.data.courseId}/discussion_topics/${S.data.canvasId}`); assignmentId = d.assignment_id; }
+  if (!assignmentId) return;
+  const fb = await getFeedback(origin, S.data.courseId, assignmentId);
+  if (!fb || !fb.human || (!fb.comments.length && !fb.rubric)) return;
+  // Comentarios en espanol (traduccion local), una vez.
+  // Se retraduce si es nueva o si la guardada perdio los parrafos (version anterior).
+  const nl = (t) => (String(t || '').match(/\n/g) || []).length;
+  const stale = !S.data.feedback?.commentsEs || S.data.feedback.gradedAt !== fb.gradedAt || fb.comments.some((c, k) => nl(c.text) !== nl(S.data.feedback.commentsEs[k]));
+  if (fb.comments.length && stale) {
+    // Linea a linea, para que la traduccion conserve los parrafos del grader.
+    try {
+      const lines = fb.comments.flatMap((c, k) => c.text.split('\n').map((l) => ({ k, l })));
+      const todo = lines.filter((x) => x.l.trim());
+      const out = await ask('translate-many', { texts: todo.map((x) => x.l), from: 'en', target: 'es' });
+      let j = 0;
+      const es = fb.comments.map(() => []);
+      for (const x of lines) es[x.k].push(x.l.trim() ? (out[j++] || x.l) : '');
+      fb.commentsEs = es.map((a) => a.join('\n'));
+    } catch { fb.commentsEs = null; }
+  } else fb.commentsEs = S.data.feedback?.commentsEs || null;
+  S.data.feedback = fb;
+  await updateExtract(S.data.id, { feedback: fb });
+  const box = $('#feedback');
+  box.hidden = false;
+  const key = 'grade:' + (fb.submissionId || '');
+  const marks = (await chrome.storage.local.get('readMarks')).readMarks || {};
+  const rows = (S.data.rubric || []).map((r) => {
+    const a = fb.rubric?.[r.id];
+    if (!a) return '';
+    const lvl = (r.niveles || []).find((n) => n.id === a.rating_id) || (r.niveles || []).find((n) => +n.puntos === +a.points);
+    const full = +a.points >= +r.puntos;
+    return `<li><span class="c">${escapeHtml((S.data.rubricEs?.[(S.data.rubric || []).indexOf(r)] || {}).criterio || r.criterio)}</span><span class="g ${full ? 'full' : 'part'}">${a.points ?? '–'} / ${r.puntos}${lvl?.nombre ? ' · ' + escapeHtml(lvl.nombre) : ''}</span>${a.comments ? `<span class="note">${escapeHtml(a.comments)}</span>` : ''}</li>`;
+  }).join('');
+  const comments = fb.comments.map((c, k) => `<div class="cm"><div class="who">${escapeHtml(c.by)}${c.at ? ' · ' + new Date(c.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div><p>${escapeHtml(fb.commentsEs?.[k] || c.text)}</p>${fb.commentsEs?.[k] ? `<details><summary>original</summary><p>${escapeHtml(c.text)}</p></details>` : ''}</div>`).join('');
+  // Calibracion: la estimacion de la extension frente a la nota real, para saber cuanto fiarse.
+  const est = S.data.grading?.total?.got != null && fb.score != null ? `<p class="calib">La extensión estimó <b>${S.data.grading.total.got}</b>; el grader puso <b>${fb.score}</b>${Math.abs(S.data.grading.total.got - fb.score) <= 1 ? ' · acertó' : S.data.grading.total.got > fb.score ? ' · se pasó de optimista' : ' · se quedó corta'}.</p>` : '';
+  box.innerHTML = `<h2>Lo que dijo el grader <span class="score">${fb.score ?? '?'}${S.data.points ? ' / ' + S.data.points : ''}</span></h2>${est}${rows ? `<ul class="fbr">${rows}</ul>` : ''}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
+  $('#fb-seen').addEventListener('click', async () => {
+    const m = (await chrome.storage.local.get('readMarks')).readMarks || {};
+    if (m[key]) delete m[key]; else m[key] = Date.now();
+    await chrome.storage.local.set({ readMarks: m });
+    renderFeedback();
+  });
+}
+
+// ---------- Corregir: lo que la calificacion senala, con sus ideas intactas ----------
+
+// Si a la correccion le falta informacion, pregunta; Daniel contesta y se vuelve a corregir.
+export function fixHtml() {
+  const f = S.data.fix || {};
+  if (f.questions?.length) {
+    return `<div class="fix"><p>Para corregir necesito saber:</p><ul>${f.questions.map((q) => `<li>${inline(q)}</li>`).join('')}</ul><textarea id="fix-answers" placeholder="Contesta aquí, en español, como te salga.">${escapeHtml(f.answers || '')}</textarea><p><button class="primary" id="fix-send">Enviar y corregir</button></p></div>`;
+  }
+  return `<p class="fix"><button class="primary" id="fix-go">Corregir lo que falta</button> <span class="hint">Reescribe las partes que no llegan al máximo, con tus ideas, en la forma que pide la rúbrica.</span></p><p class="wait" id="fix-st" hidden></p>`;
+}
+
+export async function fix(answers = '') {
+  const g = S.data.grading;
+  if (!g || !S.data.campos?.es) return;
+  // El aviso, junto al botón que se pulsó (abajo), no arriba del todo.
+  const st = $('#fix-st') || $('#grade-st');
+  st.hidden = false; st.textContent = 'Corrigiendo según la rúbrica…';
+  busy($('#fix-go') || $('#fix-send'), 'Corrigiendo…');
+  for (const b of document.querySelectorAll('#fix-go, #fix-send')) b.disabled = true;
+  // Se corrige sobre el espanol (lo que Daniel revisa); si una parte solo tiene ingles, ese.
+  const parts = partsForFix();
+  const rubric = (S.data.rubric || []).map((r, i) => { const row = g.rows.find((x) => x.i === i); const top = (r.niveles || []).find((n) => +n.puntos === +r.puntos); return { criterio: r.criterio, detalle: r.detalle, max: r.puntos, got: row?.got, comment: row?.comment || '', top: top ? top.texto : '' }; });
+  const template = (S.data.materials || []).find((m) => m.kind === 'plantilla')?.text || '';
+  const settings = await getSettings();
+  let text = '';
+  stream(
+    { kind: 'fix', input: { json: heavyProvider(settings) === 'cloud', task: S.data.title, rubric, parts, template, answers, materials: [...planMaterials(3), ...lessonMaterials(S.data).filter((m) => !planMaterials(3).some((x) => x.title === m.title))].slice(0, 5), document: deliveryFresh() && S.data.delivery ? S.data.delivery.doc : '' }, provider: heavyProvider(settings) },
+    {
+      onChunk: (t) => { text += t; },
+      onDone: async (r) => {
+        text = (r?.text ?? text).trim();
+        const questions = [];
+        const fixed = {};
+        const changes = {};
+        const j = parseJson(text);
+        if (j && (j.preguntas || j.partes)) {
+          for (const q of j.preguntas || []) if (String(q).trim()) questions.push(String(q).trim());
+          for (const p of j.partes || []) { const k = (+p.n || 1) - 1; fixed[k] = String(p.texto || '') + '\n'; if (p.cambio) changes[k] = String(p.cambio); }
+        }
+        let cur = null;
+        for (const raw of j ? [] : text.split('\n')) {
+          const line = raw.trim();
+          let m;
+          if ((m = /^\**\s*Pregunta\s*:?\**\s*:?\s*(.+)$/i.exec(line))) { questions.push(m[1].trim()); cur = null; continue; }
+          if ((m = /^\**\s*Cambio\s*(\d+)\s*:?\**\s*:?\s*(.+)$/i.exec(line))) { changes[+m[1] - 1] = m[2].trim(); cur = null; continue; }
+          if ((m = /^\**\s*Parte\s*(\d+)\s*:?\**\s*:?\s*(.*)$/i.exec(line))) { cur = +m[1] - 1; fixed[cur] = m[2] ? m[2] + '\n' : ''; continue; }
+          if (cur != null) fixed[cur] += raw + '\n';
+        }
+        const formato = /^\**\s*Formato\s*:?\**\s*:?\s*(.+)$/im.exec(text)?.[1];
+        if (formato && !Object.keys(fixed).length) {
+          st.textContent = 'No hay que reescribir nada: es formato del documento (' + formato.trim() + '). Genera el entregable de nuevo; la sangría y el formato los pone el generador.';
+          idle($('#fix-go') || $('#fix-send'));
+          for (const b of document.querySelectorAll('#fix-go, #fix-send')) b.disabled = false;
+          return;
+        }
+        if (questions.length && !Object.keys(fixed).length) {
+          S.data.fix = { questions, answers: '' };
+          await updateExtract(S.data.id, { fix: S.data.fix });
+          st.hidden = true;
+          renderRubric();
+          return;
+        }
+        // El espanol corregido sustituye al campo; el ingles se rehace al Traducir.
+        const changed = [];
+        const fields = S.data.campos?.fields || [];
+        const clean = {};
+        for (const [k, v] of Object.entries(fixed)) {
+          const t = v.trim();
+          if (!t || !fields[+k] || fields[+k].type === 'choice' || fields[+k].type === 'pegar') continue; // ni las casillas ni lo pegado se corrigen
+          clean[k] = t;
+          changed.push(fields[+k].label.slice(0, 60) + (changes[+k] ? ': ' + changes[+k] : ''));
+        }
+        await applyFixed(clean);
+        S.data.fix = null;
+        S.data.fixLog = { at: Date.now(), items: changed };
+        await updateExtract(S.data.id, { fix: null, fixLog: S.data.fixLog });
+        // Sin esto el boton se quedaba en "Corrigiendo…" para siempre (04-11, W01 de PC 102).
+        if (!changed.length) {
+          renderRubric();
+          const aviso = $('#fix-st') || $('#grade-st');
+          if (aviso) { aviso.hidden = false; aviso.textContent = 'No cambió nada: Corregir solo reescribe los campos del entregable, y esto no se arregla ahí.'; }
+          return;
+        }
+        st.hidden = true;
+        renderCampos();
+        renderRubric();
+        note('Corregido en español. Revísalo, pulsa Traducir, genera el entregable y vuelve a calificar.');
+        $('#outline .post.campos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+      onError: (e) => { st.textContent = 'No se pudo corregir: ' + humanError(e); idle($('#fix-go') || $('#fix-send')); for (const b of document.querySelectorAll('#fix-go, #fix-send')) b.disabled = false; }
+    }
+  );
+}
+
+// ---------- Calificar: como lo haria el grader, criterio por criterio ----------
+
+export async function grade() {
+  // Solo se califica lo actual: si cambio el espanol o el archivo, primero hay que traducir.
+  if (!deliveryFresh()) { note(S.data.delivery ? 'Cambiaste texto: traduce de nuevo antes de calificar.' : 'Traduce el entregable antes de calificar.'); renderRubric(); return; }
+  const parts = partsForGrading();
+  if (!parts.length) { note('Traduce el entregable antes de calificar.'); return; }
+  // El avance, en el propio botón (el aviso de abajo quedaba fuera de la pantalla, 25-09).
+  const st = $('#grade-st');
+  const btn = $('#grade-go');
+  st.hidden = true;
+  busy(btn, 'Estimando…');
+  const failed = (msg) => { idle(btn); st.hidden = false; st.textContent = msg; };
+  const settings = await getSettings();
+  const template = (S.data.materials || []).find((m) => m.kind === 'plantilla')?.text || '';
+  // El grader ve el entregable de verdad: la plantilla con los textos dentro, leida como
+  // documento. Si no se puede armar (sin plantilla, sin ingles), califica las partes.
+  const document_ = deliveryFresh() && S.data.delivery ? S.data.delivery.doc : '';
+  // Como califica el grader de este curso: sus comentarios anteriores, para afinar el criterio.
+  const graderNotes = await graderHistory().catch(() => []);
+  let text = '';
+  stream(
+    { kind: 'grade', input: { task: S.data.title, rubric: S.data.rubric, parts, template, document: document_, format: document_ ? S.data.delivery?.format || '' : '', graderNotes, json: heavyProvider(settings) === 'cloud' }, provider: heavyProvider(settings) },
+    {
+      onChunk: (t) => { text += t; },
+      onDone: async (r) => {
+        text = (r?.text ?? text).trim();
+        const rows = [];
+        let total = { got: 0, max: 0, comment: '' };
+        const j = parseJson(text);
+        if (j?.criterios) {
+          for (const c of j.criterios) rows.push({ i: (+c.n || 1) - 1, got: +c.puntos || 0, max: +c.max || 0, comment: [c.nivel, c.comentario].filter(Boolean).join('. ') });
+          if (j.total) total = { got: +j.total.puntos || 0, max: +j.total.max || 0, comment: String(j.total.comentario || '') };
+        }
+        for (const line of j?.criterios ? [] : text.split('\n')) {
+          let m = /^\**\s*Criterio\s*(\d+)\s*:?\**\s*:?\s*([\d.,]+)\s*\/\s*([\d.,]+)\s*[—–-]?\s*(.*)$/i.exec(line.trim());
+          if (m) { rows.push({ i: +m[1] - 1, got: +m[2].replace(',', '.'), max: +m[3].replace(',', '.'), comment: m[4].trim() }); continue; }
+          m = /^\**\s*Total\s*:?\**\s*:?\s*([\d.,]+)\s*\/\s*([\d.,]+)\s*[—–-]?\s*(.*)$/i.exec(line.trim());
+          if (m) total = { got: +m[1].replace(',', '.'), max: +m[2].replace(',', '.'), comment: m[3].trim() };
+        }
+        if (!rows.length) { failed('No entendí la calificación. Respuesta: ' + text.slice(0, 200)); return; }
+        if (!total.max) total = { got: rows.reduce((n, r) => n + r.got, 0), max: rows.reduce((n, r) => n + r.max, 0), comment: '' };
+        S.data.grading = { rows, total, at: Date.now() };
+        await updateExtract(S.data.id, { grading: S.data.grading });
+        renderRubric();
+        // Terminado: el botón lo dice un momento, donde Daniel lo pulsó.
+        if ($('#grade-go')) flash('#grade-go', `Listo · ${total.got} de ${total.max}`);
+      },
+      onError: (e) => failed('No se pudo calificar: ' + humanError(e))
+    }
+  );
+}
+
+export function wire() {
+  for (const b of document.querySelectorAll('[data-lang]')) {
+    b.addEventListener('click', async () => {
+      const want = b.dataset.lang;
+      if (want !== 'en' && !S.esUnits && !(await translateAll())) return;
+      S.lang = want;
+      for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === S.lang);
+      render();
+    });
+  }
+  $('#copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(currentMarkdown()); flash('#copy', 'Copiado'); }
+    catch { note('No se pudo copiar. Descarga el .md.'); }
+  });
+  $('#dl').addEventListener('click', () => {
+    const blob = new Blob([currentMarkdown()], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${slug(S.data.title)}${S.lang === 'en' ? '' : '-' + S.lang}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  $('#pdf').addEventListener('click', () => window.print());
+  // Exportar esta pagina entera (texto, Destacados, version corta, trabajo) como JSON, para
+  // revisarla fuera.
+  $('#json').addEventListener('click', () => {
+    const name = (S.data.title || 'extracto').replace(/[^\w\u00C0-\u017F-]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+    const blob = new Blob([JSON.stringify({ app: 'BYU Companion', version: 1, at: new Date().toISOString(), extract: S.data }, null, 1)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${name}.json` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+}
