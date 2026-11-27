@@ -411,26 +411,6 @@ export function vistaPlantilla(libro, cambios = []) {
   }
   return { texto: out.join('\n'), calc };
 }
-/** El libro como se ve, fila a fila ("Annual Net Profit | $2,837"): para el historial (27-11). */
-export function filasXlsx(libro, max = 3000) {
-  const calc = calculadora(libro);
-  const out = [];
-  for (const h of libro.hojas.filter((x) => x.visible)) {
-    const filas = new Map();
-    for (const ref of [...h.celdas.keys()].sort(orden)) {
-      if (h.ocultas.includes(ref.replace(/\d+$/, ''))) continue;
-      const v = calc.valor(h.nombre, ref);
-      if (v == null || v === '' || isErr(v)) continue;
-      const texto = typeof v === 'number' ? seVe(libro, h.celdas.get(ref)?.s ?? 0, v) || String(n15(v)) : mostrar(v).replace(/\s+/g, ' ').trim();
-      if (!texto) continue;
-      const fila = parseRef(ref).row;
-      filas.set(fila, [...(filas.get(fila) || []), texto.slice(0, 200)]);
-    }
-    out.push(`[${h.nombre}]`, ...[...filas.values()].map((xs) => xs.join(' | ')));
-  }
-  return out.join('\n').slice(0, max);
-}
-
 /** Las comprobaciones de la plantilla despues de rellenar: { total, bien, mal: [{ hoja, ref, valor }] }. */
 export function comprobar(libro, cambios = []) {
   const calc = calculadora(libro, cambios);

@@ -9,10 +9,20 @@ RAIZ=$(cd "$(dirname "$0")/.." && pwd)
 DEST="${BYU_MOVIL_DIR:-$HOME/Documents/byu-companion-movil}"
 mkdir -p "$DEST"
 
+# Se publica solo lo guardado en commits: un cambio a medias (de otra sesión, sin probar) no llega
+# al teléfono. Para probar en local (--local) se arma con lo que hay ahora en la carpeta.
+if [ "$1" = "--local" ]; then
+  FUENTE="$RAIZ"
+else
+  FUENTE=$(mktemp -d)
+  trap 'rm -rf "$FUENTE"' EXIT
+  git -C "$RAIZ" archive HEAD src movil | tar -x -C "$FUENTE"
+fi
+
 # El código de la extensión, sin lo que solo vive dentro de Chrome (scripts de página, worker, offscreen).
 rsync -a --delete --exclude '.git' --exclude 'src/content/' --exclude 'src/background/' --exclude 'src/offscreen/' \
-  --include 'src/***' --include 'movil/***' --exclude '*' "$RAIZ/" "$DEST/"
-cp "$RAIZ/movil/index.html" "$RAIZ/movil/manifest.webmanifest" "$DEST/"
+  --include 'src/***' --include 'movil/***' --exclude '*' "$FUENTE/" "$DEST/"
+cp "$FUENTE/movil/index.html" "$FUENTE/movil/manifest.webmanifest" "$DEST/"
 touch "$DEST/.nojekyll"
 
 # Cada pantalla carga primero la plataforma del teléfono y se ajusta al ancho del iPhone.

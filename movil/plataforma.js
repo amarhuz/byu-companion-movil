@@ -53,13 +53,24 @@
   const oyentes = new Set();
   const avisar = (changes) => { for (const f of oyentes) { try { f(changes, 'local'); } catch (err) { console.error(err); } } };
 
+  // En el teléfono la IA siempre va a la nube por el puente, que pone la clave real. Las pantallas
+  // deciden "nube o local" por si hay clave (heavyProvider): sin esta marca creían estar con la IA
+  // local y le pedían a la nube respuestas recortadas, y la memoria subía sin vectores.
+  const conPuente = (out) => {
+    const todo = out.__todo;
+    delete out.__todo;
+    if (!conexion() || !('settings' in out || todo)) return out;
+    const s = out.settings || {};
+    if (!s.cloud?.apiKey) out.settings = { ...s, cloud: { ...(s.cloud || {}), apiKey: 'puente' } };
+    return out;
+  };
   const local = {
     async get(q) {
-      if (q == null) return getAll();
-      if (typeof q === 'string') return getKeys([q]);
-      if (Array.isArray(q)) return getKeys(q);
+      if (q == null) return conPuente({ ...(await getAll()), __todo: true });
+      if (typeof q === 'string') return conPuente(await getKeys([q]).then((o) => (q === 'settings' && !o.settings ? { settings: {} } : o)));
+      if (Array.isArray(q)) return conPuente(await getKeys(q).then((o) => (q.includes('settings') && !o.settings ? { ...o, settings: {} } : o)));
       const got = await getKeys(Object.keys(q));
-      return { ...q, ...got };
+      return conPuente({ ...q, ...got });
     },
     async set(items) {
       const antes = await getKeys(Object.keys(items));
@@ -99,7 +110,9 @@
     clearTimeout(subirTimer);
     subirTimer = setTimeout(() => m.push().catch((err) => console.warn('[BYU Companion] subir:', err?.message)), 2500);
   }
+  let ultimaSync = 0;
   async function sincronizar() {
+    ultimaSync = Date.now();
     const m = await memoriaP();
     let down = 0;
     bajando = true;
@@ -276,9 +289,38 @@
     document.body.appendChild(host);
   }
 
-  // Al abrir: lo nuevo de la nube, antes de pintar nada que dependa de ello; y la llave.
+  // ---------- Abrir pantallas: en la misma app ----------
+  // En la extensión cada tarea se abre en otra pestaña. En el iPhone eso falla: Safari bloquea
+  // la ventana nueva cuando se abre tras preparar la tarea (pasó el 27-11: "Preparando…" y nada),
+  // y la app de la pantalla de inicio abriría la pantalla fuera, sin la conexión ni lo guardado.
+  // Aquí las pantallas propias se abren en la misma app (cada una trae su "‹ Hoy"); lo de fuera
+  // (Canvas, el correo) sigue abriéndose en Safari.
+  const propia = (href) => {
+    try { const u = new URL(href, location.href); return u.origin === location.origin && /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; }
+  };
+  const abrirReal = window.open.bind(window);
+  window.open = (url, target, ...resto) => {
+    const p = propia(url);
+    if (p) { location.href = p; return window; }
+    return abrirReal(url, target, ...resto);
+  };
+  document.addEventListener('click', (e) => {
+    const a = e.composedPath().find((n) => n.tagName === 'A' && n.target === '_blank');
+    if (!a || e.defaultPrevented || a.hasAttribute('download')) return;
+    const p = propia(a.getAttribute('href') || '');
+    if (!p) return;
+    e.preventDefault();
+    location.href = p;
+  }, true);
+
+  // Al abrir: lo nuevo de la nube, antes de pintar nada que dependa de ello; y la llave. Al volver
+  // a la app (iOS la deja abierta por detrás), otra vez, para traer lo que se hizo en la computadora.
   if (conexion()) {
     sincronizar().catch((err) => console.warn('[BYU Companion] sincronizar:', err?.message));
     addEventListener('DOMContentLoaded', () => estadoLlave().catch(() => {}));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || Date.now() - ultimaSync < 60 * 1000) return;
+      sincronizar().catch((err) => console.warn('[BYU Companion] sincronizar:', err?.message));
+    });
   }
 })();
