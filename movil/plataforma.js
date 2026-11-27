@@ -106,7 +106,12 @@
   async function alCambiar(keys) {
     if (bajando) return; // lo que baja de la nube no vuelve a subir
     const m = await memoriaP();
-    await m.markDirty(keys.filter(m.isMemoryKey));
+    // Solo lo que es memoria. Sin este filtro, apuntar "pendiente" (que también se guarda)
+    // contaba como otro cambio y volvía a empezar sin fin: el 27-11 colgaba el iPhone
+    // (10.000 escrituras en 3 s tras guardar una sola cosa) y nada se subía solo.
+    const mem = keys.filter(m.isMemoryKey);
+    if (!mem.length) return;
+    await m.markDirty(mem);
     clearTimeout(subirTimer);
     subirTimer = setTimeout(() => m.push().catch((err) => console.warn('[BYU Companion] subir:', err?.message)), 2500);
   }
