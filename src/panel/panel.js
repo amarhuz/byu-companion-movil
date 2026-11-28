@@ -146,8 +146,10 @@ async function refresh() {
 // instantaneo. Despues, los anuncios recientes sin ver (sus videos transcritos y sus
 // Destacados): lo que se va a abrir igual, listo antes. Cuando termina, Hoy se redibuja una
 // vez. Mientras, arriba, por donde va.
+// Solo la computadora prepara por adelantado (Daniel, 28-11: en el teléfono la IA se paga por
+// API; ahí se genera solo lo que abre). Lo que prepara la computadora llega por la nube.
 async function prepararSemana() {
-  if (!origin || preparing) return;
+  if (!origin || preparing || globalThis.BYU_MOVIL) return;
   preparing = true;
   let changed = false;
   let showTimer = null;
@@ -293,6 +295,9 @@ async function renderHoyNow(now, seq) {
   wire();
   let work;
   try {
+    // El plan del día y los pesos pueden venir del otro aparato: primero la nube.
+    await nubeLista();
+    if (seq !== hoySeq) return;
     work = await pesosDe(await measureAll(origin, pending));
   } catch (err) {
     if (seq !== hoySeq) return;

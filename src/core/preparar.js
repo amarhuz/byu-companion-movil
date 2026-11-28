@@ -14,7 +14,8 @@ import { pdfToText } from './pdf.js';
 import { getExtract, listExtracts, saveExtract, sameUrl, updateExtract } from './library.js';
 import { historialDe, respuestasDe } from './historial.js';
 import { JUEGO_V, componer, conocidosDe, sinCubrir, validarPlan, valoresIniciales } from './juego.js';
-import { askAi, askAiOnce } from './messaging.js';
+import { ask, askAi, askAiOnce } from './messaging.js';
+import { apuntarEs, faltanEs, recortarEs, textosDe } from './traduccion.js';
 import { imageUrls, parseJson, restoreImages, shortSource } from './prompts.js';
 import { getSettings, heavyProvider } from './settings.js';
 import { attachmentsOf, cleanTitle, esXlsx, plantillaXlsxDe, coveredUrls, dedupeMaterials, isBoilerplate, isFileUrl, isHowTo, isInstructionsTitle, isLessonTitle, isWeekLesson, lessonMaterials, linkRoles, linksWithContext, normUrl, plantillaDe } from './materiales.js';
@@ -702,7 +703,7 @@ export async function prepararGatheringBrief(data) {
 // nada; si algo falla, se apunta en `prepError` y se reintenta otro dia.
 // PREP_V 2 (2026-09-22): antes solo tareas y discusiones quedaban completas; lecturas,
 // devocionales, cuestionarios y Gathering se generaban al abrirlos.
-export const PREP_V = 3; // 3 (22-09): el discurso de un devocional se vuelve a traer si se perdió
+export const PREP_V = 4; // 4 (28-11): el texto completo en español, de antemano · 3 (22-09): el discurso de un devocional se vuelve a traer si se perdió
 export async function prepararItem(origin, it) {
   const ref = parseItemUrl(it.url);
   if (!ref) return null;
@@ -729,12 +730,31 @@ export async function prepararItem(origin, it) {
       await prepararPreguntas(data);
     }
     await prepararLectura(data);           // lectura, devocional
+    await prepararTraduccion(data);        // el texto completo en español (solo la computadora)
     await updateExtract(data.id, { prepAt: Date.now(), prepV: PREP_V, prepError: '' });
   } catch (err) {
     await updateExtract(data.id, { prepError: String(err?.message || err) });
     throw err;
   }
   return data;
+}
+
+// El texto completo en español, de antemano, con el traductor local de la computadora (gratis):
+// el teléfono lo encuentra hecho al pulsar "Español" y no paga la IA (28-11). Se guarda con la
+// página (core/traduccion.js). Si el traductor local no está, no pasa nada: se traduce al pedirlo.
+async function prepararTraduccion(data) {
+  if (globalThis.BYU_MOVIL) return;
+  const mem = { ...(data.esMem || {}) };
+  const falta = faltanEs(mem, textosDe(data).texts);
+  if (!falta.length) return;
+  try {
+    for (let i = 0; i < falta.length; i += 40) {
+      const parte = falta.slice(i, i + 40);
+      apuntarEs(mem, parte, await ask('translate-many', { texts: parte, from: 'en', target: 'es' }));
+    }
+  } catch (err) { console.warn('[BYU Companion] traducir de antemano:', err?.message); }
+  data.esMem = recortarEs(mem);
+  await updateExtract(data.id, { esMem: data.esMem });
 }
 
 // La cola: de uno en uno, en el orden dado, sin parar por un fallo. `onEach` se llama

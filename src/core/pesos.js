@@ -34,6 +34,13 @@ async function pesosNow(items) {
     return fresh ? { ...it, peso: hit.peso, motivo: hit.motivo } : { ...it, peso: null, motivo: '' };
   });
   const missing = out.filter((it) => it.peso == null);
+  // En el teléfono no se le pide nada a la IA de fondo (Daniel, 28-11: que prepare la
+  // computadora): los pesos vienen de la nube (los puso la computadora) y lo que falte va con el
+  // peso de su tipo, sin guardarlo (para no pisar los de la computadora).
+  if (missing.length && globalThis.BYU_MOVIL) {
+    for (const it of missing) { it.peso = FALLBACK[it.kind] ?? 3; it.motivo = ''; }
+    return out;
+  }
   if (missing.length) {
     const settings = await getSettings();
     let got = {};

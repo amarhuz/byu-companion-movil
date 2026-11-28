@@ -1,7 +1,11 @@
-import { LIST_MARK } from '../core/docx.js';
 import { humanError } from '../core/errores.js';
+import { updateExtract } from '../core/library.js';
 import { ask } from '../core/messaging.js';
+import { apuntarEs, cellsOf, claveEs, faltanEs, protect, recortarEs, restore, rowOf, textosDe, unitsOf, words } from '../core/traduccion.js';
 import { S, note } from './shared.js';
+
+// Las piezas puras viven en core/traduccion.js (las usa también la preparación de la semana).
+export { cellsOf, protect, restore, rowOf, unitsOf, words };
 
 // ---------- Traducción ----------
 
@@ -10,16 +14,9 @@ export async function translateAll() {
   S.working = true;
   note('Traduciendo…');
   try {
-    S.parsed = S.data.sections.map((s) => unitsOf(s.body));
-    const items = [];
-    S.parsed.forEach((units, si) => units.forEach((u, ui) => {
-      // Una sección con su traducción oficial (el discurso del devocional) no se traduce.
-      if (S.data.sections[si]?.es) return;
-      if (u.text != null && words(u.text)) items.push({ si, ui, ...protect(u.text) });
-      else if (u.table) u.table.forEach((c, ci) => { if (words(c)) items.push({ si, ui, ci, ...protect(c) }); });
-    }));
-    const texts = items.map((x) => x.stripped);
-    const withTitle = words(S.data.title) ? [...texts, S.data.title] : texts;
+    // Las mismas líneas que traduce de antemano la computadora (core/traduccion.js: textosDe).
+    const { parsed, items, texts: withTitle } = textosDe(S.data);
+    S.parsed = parsed;
     const out = await batched(withTitle);
     S.esTitle = words(S.data.title) ? (out[out.length - 1] || S.data.title) : S.data.title;
     S.esUnits = S.parsed.map((units) => units.map((u) => (u.table ? u.table.slice() : null)));
@@ -72,56 +69,25 @@ export function joinUnits(units, es, mode) {
   return out.join('\n');
 }
 
+// Con la memoria de la página: solo se traduce lo que falta, y lo traducido se guarda con ella
+// (y llega al otro aparato). Antes cada "Español" volvía a traducir todo (en el teléfono, a la IA).
 export async function batched(texts) {
-  const out = [];
+  const mem = { ...(S.data?.esMem || {}) };
+  const falta = faltanEs(mem, texts);
   const SIZE = 40;
-  for (let i = 0; i < texts.length; i += SIZE) {
-    if (texts.length > SIZE) note(`Traduciendo… ${Math.min(i + SIZE, texts.length)} de ${texts.length}`);
-    out.push(...await ask('translate-many', { texts: texts.slice(i, i + SIZE), from: 'en', target: 'es' }));
+  for (let i = 0; i < falta.length; i += SIZE) {
+    if (falta.length > SIZE) note(`Traduciendo… ${Math.min(i + SIZE, falta.length)} de ${falta.length}`);
+    const parte = falta.slice(i, i + SIZE);
+    apuntarEs(mem, parte, await ask('translate-many', { texts: parte, from: 'en', target: 'es' }));
   }
-  return out;
-}
-
-// Los enlaces no se traducen: se apartan y se vuelven a poner por orden. Si al volver no
-// cuadran (el traductor movió los corchetes), se deja el texto sin enlace antes que roto.
-export function protect(text) {
-  const urls = [];
-  const stripped = String(text).replace(/(!?)\[([^\]]*)\]\(([^)\s]+)\)/g, (m, bang, label) => {
-    urls.push(m.slice(m.lastIndexOf('(') + 1, -1));
-    return `${bang}[${label}]`;
-  });
-  return { stripped, urls };
-}
-
-export function restore(text, urls) {
-  if (!urls.length) return text;
-  let i = 0;
-  const out = text.replace(/(!?)\[([^\]]*)\]/g, (m, bang, label) => (i < urls.length ? `${bang}[${label}](${urls[i++]})` : m));
-  return i === urls.length ? out : text;
-}
-
-export const words = (t) => /[A-Za-z]{2,}/.test(String(t || ''));
-
-// Parte el cuerpo en líneas con su prefijo de Markdown aparte, para traducir solo el texto.
-// Las marcas de lista ("3.", y las de Word: "a.", "iii.") van en el prefijo: no se traducen.
-const PREFIX = new RegExp(`^(\\s*(?:#{1,6}\\s+|(?:${LIST_MARK.source})\\s+|>\\s?)?)([\\s\\S]*)$`);
-export function unitsOf(body) {
-  const units = [];
-  let fence = false;
-  for (const line of String(body || '').split('\n')) {
-    if (/^```/.test(line)) { fence = !fence; units.push({ raw: line }); continue; }
-    if (fence || !line.trim() || /^\s*-{3,}\s*$/.test(line) || /^\s*\|[\s:|-]+\|\s*$/.test(line)) { units.push({ raw: line }); continue; }
-    if (/^\s*\|/.test(line)) { units.push({ table: cellsOf(line) }); continue; }
-    // Una imagen sola en su linea (la de una plantilla de Word) no tiene nada que traducir.
-    if (/^\s*!\[[^\]]*\]\([^)\s]+\)\s*$/.test(line)) { units.push({ raw: line }); continue; }
-    const m = PREFIX.exec(line);
-    units.push({ prefix: m[1], text: m[2] });
+  if (falta.length && S.data?.id) {
+    S.data.esMem = recortarEs(mem);
+    updateExtract(S.data.id, { esMem: S.data.esMem }).catch(() => {});
   }
-  return units;
+  return texts.map((t) => mem[claveEs(t)] ?? t);
 }
 
-export const cellsOf = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
-export const rowOf = (cells) => `| ${cells.join(' | ')} |`;
+
 
 // ---------- Armado del texto según el idioma ----------
 

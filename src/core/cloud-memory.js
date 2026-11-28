@@ -8,7 +8,9 @@ import { getSettings, saveSettings } from './settings.js';
 const SYNC_KEY = 'cloudSync'; // { last, dirty: {key: true}, emb: {key: hash} }
 const EMBED_MODEL = 'text-embedding-3-small';
 
-export const isMemoryKey = (k) => /^(extract:|captions:)/.test(k) || ['library', 'readMarks'].includes(k);
+// hoyPlan y pesoCache (28-11): Hoy reparte igual en el teléfono y en la computadora; el primer
+// aparato que calcula el día lo fija y el otro lo usa.
+export const isMemoryKey = (k) => /^(extract:|captions:)/.test(k) || ['library', 'readMarks', 'hoyPlan', 'pesoCache'].includes(k);
 
 async function cfg() {
   const s = await getSettings();
