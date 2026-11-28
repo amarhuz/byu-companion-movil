@@ -705,7 +705,7 @@ function preguntasPrompt({ task, instructions, rubric = [], fields = [], sample 
 // la leccion; cualquier opcion vale la nota completa. El plan se revisa sin modelo en
 // core/juego.js; si no pasa, vuelven las preguntas de antes.
 function juegoPrompt({ task, instructions, rubric = [], fields = [], sample = '', materials = [], adjuntos = [], historial = [], studentName = '', today = '', faltan = [], previo = '', plantilla = '', conocidos = [] }) {
-  const hist = historial.map((h) => `=== ${clean(h.titulo)}${h.curso ? ` (${clean(h.curso)})` : ''} ===\n${cut(h.texto, 900)}`);
+  const hist = historial.map((h) => `=== ${clean(h.titulo)}${h.curso ? ` (${clean(h.curso)})` : ''} ===\n${cut(h.texto, 1600)}`);
   return [
     `Daniel (Spanish-speaking student at BYU-Pathway) does his tasks at night, tired. The extension does the work; he only makes the choices that are his, with taps, never writing from zero. Your job: the GAME PLAN for the task "${clean(task)}" — the few taps that give the deliverable everything it needs from him.`,
     '',
@@ -785,7 +785,7 @@ function preguntasArchivoPrompt({ task, instructions, rubric = [], steps = '', s
 const XLSX_VISTA = 'THE TEMPLATE as Daniel sees it in Excel (values already calculated; "=…" is the formula of the cell; [TO FILL] marks the cells the student edits; dropdown cells list their options; CHECK cells are the template\'s own ✓ feedback):';
 function preguntasXlsxPrompt({ task, instructions, rubric = [], steps = '', studentName = '', vista = '', historial = [] }) {
   const rub = rubric.map((r, i) => `${i + 1}. ${clean(r.criterio)} (${r.puntos} pts)${r.detalle ? ': ' + clean(r.detalle) : ''}`);
-  const hist = historial.map((h) => `=== ${clean(h.titulo)} ===\n${cut(h.texto, 600)}`);
+  const hist = historial.map((h) => `=== ${clean(h.titulo)} ===\n${cut(h.texto, 1600)}`);
   return [
     `Daniel (Spanish-speaking student) has the task "${clean(task)}": fill an Excel TEMPLATE that the course gives. The extension fills it for him (names, numbers, formulas, formats, charts, answers): it reads the template, calculates it like Excel and checks it with the template's own ✓ cells. Your job now: find the few things only HE (or his team) decides, and ask them, with a suggestion each, so he can just accept.`,
     'Rules:',

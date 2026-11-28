@@ -36,6 +36,12 @@ let busyUntil = 0;      // hasta cuando Hoy esta calculando (los cambios propios
 
 init().catch((err) => note(err?.message || String(err)));
 
+// Lo nuevo de la nube (lo que hizo el otro aparato) se baja al abrir Qué toca. Hoy no lo
+// espera para pintarse; abrir una tarea sí (como mucho 3 s), para usar la página que ya hizo el
+// teléfono o la computadora en vez de generar otra (28-11: el W06 Devotional salió dos veces).
+const nube = ask('cloud-sync', { suave: true }).catch(() => null);
+const nubeLista = () => Promise.race([nube, new Promise((r) => setTimeout(r, 3000))]);
+
 async function init() {
   const s = await getSettings();
   origin = s.canvasOrigin || '';
@@ -739,6 +745,7 @@ async function open(a) {
   const label = a.textContent;
   a.textContent = 'Preparando…';
   try {
+    await nubeLista();
     // Si ya está en la biblioteca y es de hoy, se reutiliza; si no, se saca de nuevo. Un
     // anuncio no cambia: el guardado vale siempre (con sus videos y Destacados preparados).
     const known = (await listExtracts()).find((e) => e.url === url || e.url === ref.url);

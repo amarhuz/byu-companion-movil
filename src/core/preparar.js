@@ -396,6 +396,7 @@ export function speechPdfUrl(href, base) {
   if (m) return 'https://' + m[1];
   try { return new URL(href, base).href; } catch { return ''; }
 }
+export const wwwSpeech = (u) => String(u || '').replace(/^https?:\/\/byupathway\.(edu|org)\//i, 'https://www.byupathway.$1/');
 export async function prepararTranscripcion(data) {
   if (data.transcript && hasTranscript(data)) return false;
   let url = data.transcript?.url || (linksOf(data.markdown).find((l) => /byupathway\.(edu|org)\/speech\//i.test(l.url)) || {}).url;
@@ -403,7 +404,10 @@ export async function prepararTranscripcion(data) {
   // discurso por el nombre del video incrustado.
   if (!url) url = await speechFromVideo(data).catch((err) => { console.warn('[BYU Companion] discurso por video:', err?.message); return ''; });
   if (!url) return false;
-  url = url.replace(/#.*$/, '');
+  // Siempre con www (28-11): Canvas enlazó el W06 Devotional como https://byupathway.edu/speech/… y
+  // el certificado del dominio sin www está caducado: la descarga fallaba y la versión corta salía
+  // con solo el título y el enlace.
+  url = wwwSpeech(url.replace(/#.*$/, ''));
   try {
     const r = await fetch(url, { credentials: 'omit' });
     if (!r.ok) throw new Error(`respondió ${r.status}`);

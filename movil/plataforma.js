@@ -136,8 +136,11 @@
     ultimaSync = Date.now();
     const m = await memoriaP();
     let down = 0;
+    const abierta = paginaAbierta();
+    const antes = abierta ? JSON.stringify((await getKeys([abierta]))[abierta] ?? null) : '';
     bajando = true;
     try { down = await m.pull(); } finally { bajando = false; }
+    if (abierta) await alDia(m, abierta, antes);
     if (duranteBajada.size) {
       const ks = [...duranteBajada].filter(m.isMemoryKey);
       duranteBajada.clear();
@@ -148,6 +151,20 @@
     }
     const up = await m.push();
     return { configured: true, down, up, ...(await m.status()) };
+  }
+
+  // La página abierta al día: si la nube trajo una versión nueva de esta misma página (la hizo
+  // la computadora), se vuelve a pintar; si otra la reemplazó (misma dirección, otro id: la
+  // copia rota del W06 Devotional, 28-11), se abre la buena. Solo cuenta lo que trajo la nube,
+  // no lo que la propia pantalla guardó mientras tanto (si no, se recargaría sin fin).
+  const paginaAbierta = () => (/\/extract\/view\.html$/.test(location.pathname) && new URLSearchParams(location.search).get('id') ? 'extract:' + new URLSearchParams(location.search).get('id') : '');
+  const misma = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.host.replace(/^www\./, '') === y.host.replace(/^www\./, '') && x.pathname.replace(/\/+$/, '') === y.pathname.replace(/\/+$/, ''); } catch { return false; } };
+  async function alDia(m, k, antes) {
+    const { [k]: ahora, library = [], cloudSync: st } = await getKeys([k, 'library', 'cloudSync']);
+    const id = k.slice('extract:'.length);
+    const otra = ahora?.url && !library.some((e) => e.id === id) && library.find((e) => misma(e.url, ahora.url));
+    if (otra) { location.replace(location.pathname + '?id=' + encodeURIComponent(otra.id)); return; }
+    if (JSON.stringify(ahora ?? null) !== antes && m.fromPull(st, k, ahora)) location.reload();
   }
 
   // ---------- fetch: lo de fuera, por el puente ----------
