@@ -152,6 +152,9 @@ async function prepararSemana() {
   let changed = false;
   let showTimer = null;
   try {
+    // Primero lo que ya preparó el otro aparato (la nube): si no, el teléfono rehacía lo que la
+    // computadora ya tenía listo (y pagaba la IA dos veces), y al revés.
+    await nubeLista();
     // Las marcas de leido y visto se leen aqui: al abrir, render() corre a la vez y puede no
     // haberlas cargado, y entonces lo ya leido (o los anuncios ya vistos) se preparaba igual.
     const { readMarks: marks = {} } = await chrome.storage.local.get('readMarks');
