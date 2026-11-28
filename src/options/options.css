@@ -78,3 +78,14 @@ table.status progress { width: 100%; }
 .badge.unavailable { background: var(--warn-bg); color: var(--warn); }
 
 
+
+/* ---------- Teléfono (docs/15-auditoria-movil.md) ---------- */
+header .back { margin: 0 0 6px -4px; }
+@media (max-width: 640px) {
+  header { padding: 16px 16px 4px; }
+  main { padding: 12px 12px 48px; }
+  section.card { padding: 14px 16px 6px; }
+  /* Cada ajuste: el nombre arriba y el control debajo, a todo el ancho. */
+  .setting { grid-template-columns: 1fr; gap: 8px; }
+  .setting .inline:not(:has(input)) { justify-content: flex-start; }
+}

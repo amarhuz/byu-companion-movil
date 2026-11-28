@@ -15,6 +15,10 @@
 
   const conexion = () => { try { return JSON.parse(localStorage.getItem(CONEXION) || 'null'); } catch { return null; } };
 
+  // Para el diseño: html.movil (en el teléfono) y html.app (abierta desde el icono de inicio).
+  document.documentElement.classList.add('movil');
+  if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('app');
+
   // ---------- Almacén: IndexedDB clave → valor ----------
   let dbp = null;
   const db = () => (dbp ||= new Promise((res, rej) => {
@@ -72,22 +76,26 @@
       const got = await getKeys(Object.keys(q));
       return conPuente({ ...q, ...got });
     },
+    // Como Chrome: solo se avisa de lo que de verdad cambió (guardar lo mismo no es un cambio).
+    // Si no, un oyente que vuelve a guardar al enterarse entra en bucle y Hoy se redibuja de más.
     async set(items) {
       const antes = await getKeys(Object.keys(items));
       await tx('readwrite', (st) => { for (const [k, v] of Object.entries(items)) st.put(structuredClone(v), k); });
       const changes = {};
-      for (const [k, v] of Object.entries(items)) changes[k] = { oldValue: antes[k], newValue: v };
+      for (const [k, v] of Object.entries(items)) if (JSON.stringify(antes[k]) !== JSON.stringify(v)) changes[k] = { oldValue: antes[k], newValue: v };
+      if (!Object.keys(changes).length) return;
       avisar(changes);
-      alCambiar(Object.keys(items));
+      alCambiar(Object.keys(changes));
     },
     async remove(keys) {
       const ks = Array.isArray(keys) ? keys : [keys];
       const antes = await getKeys(ks);
       await tx('readwrite', (st) => { for (const k of ks) st.delete(k); });
       const changes = {};
-      for (const k of ks) changes[k] = { oldValue: antes[k] };
+      for (const k of ks) if (antes[k] !== undefined) changes[k] = { oldValue: antes[k] };
+      if (!Object.keys(changes).length) return;
       avisar(changes);
-      alCambiar(ks);
+      alCambiar(Object.keys(changes));
     },
     async getBytesInUse() { return new Blob([JSON.stringify(await getAll())]).size; }
   };
@@ -102,9 +110,13 @@
   let memoria = null;
   const memoriaP = () => (memoria ||= import(RAIZ + 'src/core/cloud-memory.js'));
   let bajando = false;
+  const duranteBajada = new Set();
   let subirTimer = null;
   async function alCambiar(keys) {
-    if (bajando) return; // lo que baja de la nube no vuelve a subir
+    // Lo que baja de la nube no vuelve a subir. Pero la pantalla también guarda mientras baja
+    // (abrir una tarea, marcar leída): esas claves se apartan y, al terminar, se suben las que
+    // no son lo que trajo la nube. Antes se perdían sin subir.
+    if (bajando) { for (const k of keys) duranteBajada.add(k); return; }
     const m = await memoriaP();
     // Solo lo que es memoria. Sin este filtro, apuntar "pendiente" (que también se guarda)
     // contaba como otro cambio y volvía a empezar sin fin: el 27-11 colgaba el iPhone
@@ -122,6 +134,14 @@
     let down = 0;
     bajando = true;
     try { down = await m.pull(); } finally { bajando = false; }
+    if (duranteBajada.size) {
+      const ks = [...duranteBajada].filter(m.isMemoryKey);
+      duranteBajada.clear();
+      const { cloudSync: st } = await getKeys(['cloudSync']);
+      const vals = await getKeys(ks);
+      const propias = ks.filter((k) => !m.fromPull(st, k, vals[k]));
+      if (propias.length) await m.markDirty(propias);
+    }
     const up = await m.push();
     return { configured: true, down, up, ...(await m.status()) };
   }
@@ -141,8 +161,12 @@
     const r = await fetchReal(`${c.url}/functions/v1/byu-puente?u=${encodeURIComponent(url.href)}`, {
       method, headers, body: init.body ?? (req && method !== 'GET' ? await req.arrayBuffer() : undefined), signal: init.signal || req?.signal
     });
+    // La llave: el puente dice 503 si falta; Canvas, 401 "Invalid access token" si caducó. Otro 401
+    // de Canvas (algo que un alumno no puede ver) no es la llave: antes sacaba un aviso falso.
+    if (/instructure\.com$/.test(url.hostname) && (r.status === 401 || r.status === 503)) {
+      r.clone().text().then((t) => { if (r.status === 503 ? /llave/i.test(t) : /access token/i.test(t)) avisoLlave(r.status === 503 ? 'falta' : 'caducada'); }).catch(() => {});
+    }
     // El código mira a veces la dirección final (tras redirecciones): la del sitio, no la del puente.
-    if (/instructure\.com$/.test(url.hostname) && (r.status === 401 || r.status === 503)) avisoLlave('caducada');
     const final = r.headers.get('x-puente-url') || url.href;
     try { Object.defineProperty(r, 'url', { value: final }); } catch { /* sin url: no importa */ }
     return r;
@@ -163,16 +187,20 @@
     const { complete } = await import(RAIZ + 'src/providers/ai-cloud.js');
     const s = await ajustes();
     const lengua = target === 'es' ? 'Spanish' : 'English';
-    const out = [];
-    for (let i = 0; i < texts.length; i += 40) {
-      const parte = texts.slice(i, i + 40);
+    const partes = [];
+    for (let i = 0; i < texts.length; i += 40) partes.push(texts.slice(i, i + 40));
+    const una = async (parte) => {
       const user = `Translate each string of this JSON array into ${lengua}. Keep Markdown, links and line breaks exactly; translate nothing that is code or a name. Respond with ONLY a JSON object: {"t": [the translations, same order, same length]}.\n${JSON.stringify(parte)}`;
       const r = await complete({ system: 'You are a precise translator for a university student.', user, config: s.cloud, json: true });
       let t = [];
       try { const raw = String(r.text || ''); t = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).t || []; } catch { t = []; }
-      out.push(...parte.map((x, k) => (typeof t[k] === 'string' ? t[k] : x)));
-    }
-    return out;
+      return parte.map((x, k) => (typeof t[k] === 'string' ? t[k] : x));
+    };
+    // Tres trozos a la vez: una lección larga se traducía de uno en uno (y se esperaba la suma).
+    const hechos = new Array(partes.length);
+    let sig = 0;
+    await Promise.all(Array.from({ length: Math.min(3, partes.length) }, async () => { while (sig < partes.length) { const i = sig++; hechos[i] = await una(partes[i]); } }));
+    return hechos.flat();
   }
 
   // ---------- Mensajes: lo que en la extensión contestan el worker y el offscreen ----------
@@ -202,6 +230,13 @@
       disconnect() { ctrl?.abort(); },
       async postMessage(req) {
         ctrl = new AbortController();
+        // Transcribir el video de un anuncio baja el video entero: eso lo hace la computadora. El
+        // mensaje lleva "no puede bajar" para que cuente como reintentable (anuncio.js: retry) y no
+        // quede marcado como fallo para siempre, también en la computadora (se sincroniza).
+        if (req.type === 'transcribe') {
+          setTimeout(() => emit({ type: 'error', error: { code: 'movil-video', message: 'El teléfono no puede bajar el video: se transcribe al abrir el anuncio en la computadora.' } }), 0);
+          return;
+        }
         try {
           const [{ ai }, { reasoningFor }] = await Promise.all([import(RAIZ + 'src/providers/index.js'), import(RAIZ + 'src/core/prompts.js')]);
           const s = await ajustes();
@@ -226,72 +261,170 @@
       onMessage: { addListener() {} }
     },
     permissions: { request: async () => true, contains: async () => true },
-    cookies: { get: async () => null },
+    // "Mark done" (canvas-write.js) pide la cookie CSRF de la sesión del navegador. Aquí Canvas va
+    // con la llave por el puente, que no necesita CSRF (y no reenvía esa cabecera): basta un valor.
+    cookies: { get: async ({ name } = {}) => (name === '_csrf_token' ? { name, value: 'puente' } : null) },
     tabs: { create: async ({ url }) => { window.open(url, '_blank'); return {}; } }
   };
-  globalThis.BYU_MOVIL = { conexion, sincronizar, avisoLlave, RAIZ };
+  globalThis.BYU_MOVIL = { conexion, sincronizar, avisoLlave: (...a) => avisoLlave(...a), renovarLlave: () => renovarLlave(), RAIZ };
+
+  // ---------- Hojas del teléfono (llave, compartir, copiar) ----------
+  // Una hoja que sube desde abajo, en Shadow DOM (la página queda intacta). `cuerpo` es HTML propio.
+  const ESTILO = `<style>
+      :host { all: initial; }
+      .bar { position: fixed; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); z-index: 2147483000; display: flex; gap: 10px; align-items: center; padding: 10px 12px;
+        background: #fff7ed; color: #7c2d12; border: 1px solid #fdba74; border-radius: 12px; font: 15px/1.4 -apple-system, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+      .bar span { flex: 1; } button { font: inherit; min-height: 44px; padding: 10px 14px; border-radius: 12px; border: 0; background: #002e5d; color: #fff; }
+      .hoja { position: fixed; inset: 0; z-index: 2147483001; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; }
+      .caja { background: #fff; color: #1f2937; width: 100%; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; font: 16px/1.5 -apple-system, sans-serif; }
+      ol { padding-left: 20px; margin: 8px 0 12px; } a { color: #1d4ed8; }
+      textarea { width: 100%; box-sizing: border-box; min-height: 70px; font: 16px ui-monospace, monospace; padding: 8px; border-radius: 10px; border: 1px solid #d1d5db; }
+      .fila { display: flex; gap: 8px; margin-top: 12px; } .fila button { flex: 1; } .gris { background: #e5e7eb; color: #111827; }
+      .msg { min-height: 1.4em; margin-top: 8px; font-size: 15px; }
+      @media (prefers-color-scheme: dark) { .caja { background: #1c1c1e; color: #f3f4f6; } textarea { background: #2c2c2e; color: #f3f4f6; border-color: #3a3a3c; } a { color: #60a5fa; } .gris { background: #3a3a3c; color: #f3f4f6; } }
+    </style>`;
+  function hoja(cuerpo) {
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `${ESTILO}<div class="hoja"><div class="caja">${cuerpo}</div></div>`;
+    document.body.appendChild(host);
+    root.querySelector('.hoja').addEventListener('click', (e) => { if (e.target.classList.contains('hoja')) host.remove(); });
+    return { root, cerrar: () => host.remove() };
+  }
 
   // ---------- La llave de Canvas (BYU-Pathway la limita a 30 días) ----------
   // Se avisa unos días antes de que venza y cuando Canvas ya no la acepta; se renueva aquí mismo.
+  // El estado se pregunta al puente como mucho una vez por hora (antes, en cada pantalla).
   const DIAS = 30;
+  const ESTADO = 'byu-estado';
   let avisado = false;
-  async function estadoLlave() {
+  async function estado(fresco = false) {
     const c = conexion();
-    if (!c) return;
+    if (!c) return null;
+    try { const g = JSON.parse(localStorage.getItem(ESTADO) || 'null'); if (!fresco && g && Date.now() - g.at < 3600e3) return g.e; } catch { /* sin guardar */ }
     const r = await fetchReal(`${c.url}/functions/v1/byu-puente?accion=estado`, { headers: { 'x-memoria-token': c.token } }).catch(() => null);
-    if (!r?.ok) return;
+    if (!r?.ok) return null;
     const e = await r.json();
-    if (!e.canvas) return avisoLlave('falta');
-    const pasados = (Date.now() - Date.parse(e.desde)) / 864e5;
-    if (pasados >= DIAS - 4) avisoLlave('vence', Math.max(0, Math.ceil(DIAS - pasados)));
+    try { localStorage.setItem(ESTADO, JSON.stringify({ at: Date.now(), e })); } catch { /* sin guardar */ }
+    return e;
   }
-  function avisoLlave(estado, dias = 0) {
+  const diasLlave = (e) => (e?.desde ? Math.max(0, Math.ceil(DIAS - (Date.now() - Date.parse(e.desde)) / 864e5)) : 0);
+  async function estadoLlave() {
+    const e = await estado();
+    if (!e) return;
+    if (!e.canvas) return avisoLlave('falta');
+    const dias = diasLlave(e);
+    if (dias <= 4) avisoLlave('vence', dias);
+  }
+  function avisoLlave(est, dias = 0) {
     if (avisado || !document.body) return;
     avisado = true;
-    const texto = estado === 'falta' ? 'Falta tu llave de Canvas.' : estado === 'caducada' ? 'Tu llave de Canvas caducó.' : dias <= 1 ? 'Tu llave de Canvas vence hoy.' : `Tu llave de Canvas vence en ${dias} días.`;
+    const texto = est === 'falta' ? 'Falta tu llave de Canvas.' : est === 'caducada' ? 'Tu llave de Canvas caducó.' : dias <= 1 ? 'Tu llave de Canvas vence hoy.' : `Tu llave de Canvas vence en ${dias} días.`;
     const host = document.createElement('div');
     const root = host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>
-      :host { all: initial; }
-      .bar { position: fixed; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); z-index: 2147483000; display: flex; gap: 10px; align-items: center; padding: 10px 12px;
-        background: #fff7ed; color: #7c2d12; border: 1px solid #fdba74; border-radius: 12px; font: 14px/1.4 -apple-system, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
-      .bar span { flex: 1; } button { font: inherit; padding: 8px 12px; border-radius: 10px; border: 0; background: #002e5d; color: #fff; }
-      .hoja { position: fixed; inset: 0; z-index: 2147483001; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; }
-      .caja { background: #fff; color: #1f2937; width: 100%; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; font: 15px/1.5 -apple-system, sans-serif; }
-      ol { padding-left: 20px; margin: 8px 0 12px; } a { color: #1d4ed8; }
-      textarea { width: 100%; box-sizing: border-box; min-height: 70px; font: 13px ui-monospace, monospace; padding: 8px; border-radius: 10px; border: 1px solid #d1d5db; }
-      .fila { display: flex; gap: 8px; margin-top: 10px; } .fila button { flex: 1; padding: 12px; } .gris { background: #e5e7eb; color: #111827; }
-      .msg { min-height: 1.4em; margin-top: 8px; font-size: 14px; }
-      @media (prefers-color-scheme: dark) { .caja { background: #1c1c1e; color: #f3f4f6; } textarea { background: #2c2c2e; color: #f3f4f6; border-color: #3a3a3c; } a { color: #60a5fa; } }
-    </style><div class="bar"><span>${texto}</span><button class="ren">Renovar</button></div>`;
-    root.querySelector('.ren').addEventListener('click', async () => {
-      const { settings = {} } = await local.get('settings');
-      const origen = settings.canvasOrigin || 'https://byupw.instructure.com';
-      const hoja = document.createElement('div');
-      hoja.className = 'hoja';
-      hoja.innerHTML = `<div class="caja"><b>Renovar la llave de Canvas</b><ol>
+    root.innerHTML = `${ESTILO}<div class="bar"><span>${texto}</span><button class="ren">Renovar</button></div>`;
+    root.querySelector('.ren').addEventListener('click', () => renovarLlave());
+    document.body.appendChild(host);
+  }
+  async function renovarLlave() {
+    const { settings = {} } = await local.get('settings');
+    const origen = settings.canvasOrigin || 'https://byupw.instructure.com';
+    const h = hoja(`<b>Renovar la llave de Canvas</b><ol>
         <li><a href="${origen}/profile/settings" target="_blank" rel="noreferrer">Abre tu Configuración de Canvas</a>.</li>
         <li>Pulsa <b>+ Nuevo token de acceso</b>. Propósito: <i>BYU Companion móvil</i>. Vencimiento: la fecha más lejana que deje (30 días).</li>
         <li>Genera el token, cópialo entero y pégalo aquí:</li></ol>
         <textarea placeholder="Pega aquí la llave" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-        <div class="fila"><button class="gris cerrar">Luego</button><button class="guardar">Guardar</button></div><div class="msg"></div></div>`;
-      root.appendChild(hoja);
-      hoja.querySelector('.cerrar').addEventListener('click', () => hoja.remove());
-      hoja.querySelector('.guardar').addEventListener('click', async () => {
-        const msg = hoja.querySelector('.msg');
-        const token = hoja.querySelector('textarea').value.trim();
-        if (!token) { msg.textContent = 'Pega primero la llave.'; return; }
-        msg.textContent = 'Comprobando con Canvas…';
-        const c = conexion();
-        const r = await fetchReal(`${c.url}/functions/v1/byu-puente?accion=llave`, { method: 'POST', headers: { 'x-memoria-token': c.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ token, origin: origen }) }).catch(() => null);
-        const j = r ? await r.json().catch(() => ({})) : {};
-        if (!r?.ok) { msg.textContent = j.error || 'No se pudo guardar. Inténtalo otra vez.'; return; }
-        const vence = new Date(Date.now() + DIAS * 864e5).toLocaleDateString('es', { day: 'numeric', month: 'long' });
-        msg.textContent = `Lista${j.nombre ? ', ' + j.nombre : ''}. Vence hacia el ${vence}.`;
-        setTimeout(() => location.reload(), 1500);
+        <div class="fila"><button class="gris cerrar">Luego</button><button class="guardar">Guardar</button></div><div class="msg"></div>`);
+    h.root.querySelector('.cerrar').addEventListener('click', h.cerrar);
+    h.root.querySelector('.guardar').addEventListener('click', async () => {
+      const msg = h.root.querySelector('.msg');
+      const token = h.root.querySelector('textarea').value.trim();
+      const c = conexion();
+      if (!token) { msg.textContent = 'Pega primero la llave.'; return; }
+      if (!c) { msg.textContent = 'Este teléfono no está conectado.'; return; }
+      msg.textContent = 'Comprobando con Canvas…';
+      const r = await fetchReal(`${c.url}/functions/v1/byu-puente?accion=llave`, { method: 'POST', headers: { 'x-memoria-token': c.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ token, origin: origen }) }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (!r?.ok) { msg.textContent = j.error || 'No se pudo guardar. Inténtalo otra vez.'; return; }
+      try { localStorage.removeItem(ESTADO); } catch { /* nada */ }
+      const vence = new Date(Date.now() + DIAS * 864e5).toLocaleDateString('es', { day: 'numeric', month: 'long' });
+      msg.textContent = `Lista${j.nombre ? ', ' + j.nombre : ''}. Vence hacia el ${vence}.`;
+      setTimeout(() => location.reload(), 1500);
+    });
+  }
+
+  // ---------- Guardar o enviar un archivo (el Word, el Excel) ----------
+  // En el iPhone la descarga de la app de inicio es poco fiable: se abre la hoja de compartir de iOS
+  // (Guardar en Archivos, o Canvas Student para entregarlo). La app nunca entrega por él.
+  // Compartir exige un toque reciente; si el archivo tardó en armarse, se pide un toque más.
+  async function compartir(blob, nombre) {
+    const file = new File([blob], nombre, { type: blob.type || 'application/octet-stream' });
+    if (!navigator.canShare?.({ files: [file] })) return false;
+    const enviar = () => navigator.share({ files: [file] }).catch((err) => { if (err?.name !== 'AbortError') throw err; });
+    try { await enviar(); }
+    catch (err) {
+      if (err?.name !== 'NotAllowedError') return false;
+      const h = hoja(`<b>${nombre.replace(/[<>&]/g, '')}</b><p class="msg">Listo. Guárdalo en Archivos o ábrelo con Canvas Student para entregarlo.</p><div class="fila"><button class="gris cerrar">Cerrar</button><button class="ir">Guardar o enviar</button></div>`);
+      h.root.querySelector('.cerrar').addEventListener('click', h.cerrar);
+      h.root.querySelector('.ir').addEventListener('click', () => { h.cerrar(); enviar(); });
+    }
+    return true;
+  }
+  // Los archivos se recuerdan al crear su dirección blob: así compartir sale en el mismo toque.
+  const blobs = new Map();
+  const crearURL = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (obj) => { const u = crearURL(obj); if (obj instanceof Blob) blobs.set(u, obj); return u; };
+  const descarga = (a) => a?.hasAttribute?.('download') && /^blob:/.test(a.href || '');
+  const clicReal = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (!descarga(this)) return clicReal.call(this);
+    const a = this;
+    const b = blobs.get(a.href);
+    const p = b ? compartir(b, a.download || 'archivo') : fetchReal(a.href).then((r) => r.blob()).then((x) => compartir(x, a.download || 'archivo'));
+    p.then((ok) => { if (!ok) clicReal.call(a); }).catch(() => clicReal.call(a));
+  };
+  document.addEventListener('click', (e) => {
+    const a = e.composedPath().find((n) => n.tagName === 'A');
+    if (!descarga(a) || e.defaultPrevented) return;
+    e.preventDefault();
+    HTMLAnchorElement.prototype.click.call(a);
+  }, true);
+
+  // ---------- Copiar ----------
+  // Safari solo deja copiar justo tras un toque: si antes hubo que esperar (armar el texto), falla.
+  // Entonces sale una hoja con un botón Copiar (un toque nuevo) y la promesa espera a ese toque.
+  const copiarReal = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+  if (copiarReal) {
+    navigator.clipboard.writeText = (texto) => copiarReal(texto).catch((err) => {
+      if (err?.name !== 'NotAllowedError') throw err;
+      return new Promise((ok, mal) => {
+        const h = hoja(`<b>Copiar</b><p class="msg">El texto está listo.</p><div class="fila"><button class="gris cerrar">Cerrar</button><button class="ir">Copiar</button></div>`);
+        h.root.querySelector('.cerrar').addEventListener('click', () => { h.cerrar(); mal(err); });
+        h.root.querySelector('.ir').addEventListener('click', () => { copiarReal(texto).then(ok, mal); h.cerrar(); });
       });
     });
-    document.body.appendChild(host);
+  }
+
+  // ---------- Opciones: la parte del teléfono ----------
+  // En el teléfono Opciones muestra solo lo que aplica aquí (las demás secciones llevan
+  // .solo-extension) y una sección propia: la llave de Canvas y desconectar.
+  async function opcionesDelTelefono() {
+    const sec = document.getElementById('telefono');
+    if (!sec) return;
+    const e = await estado(true);
+    const dias = diasLlave(e);
+    const llave = !e ? 'no responde' : !e.canvas ? 'falta' : dias <= 0 ? 'caducó' : `vence en ${dias} día${dias === 1 ? '' : 's'} (se renueva sola a los 20)`;
+    sec.querySelector('#tel-llave').textContent = llave;
+    sec.querySelector('#tel-ia').textContent = !e ? 'no responde' : e.ia ? 'lista' : 'falta la clave en Supabase';
+    sec.querySelector('#tel-renovar').addEventListener('click', () => renovarLlave());
+    sec.querySelector('#tel-salir').addEventListener('click', (ev) => {
+      const b = ev.currentTarget;
+      if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = 'Toca otra vez para desconectar'; return; }
+      // Solo este teléfono: lo guardado en la nube y en la computadora no se toca.
+      localStorage.removeItem(CONEXION); localStorage.removeItem(ESTADO);
+      indexedDB.deleteDatabase('byu-companion');
+      location.replace(RAIZ);
+    });
   }
 
   // ---------- Abrir pantallas: en la misma app ----------
@@ -322,7 +455,7 @@
   // a la app (iOS la deja abierta por detrás), otra vez, para traer lo que se hizo en la computadora.
   if (conexion()) {
     sincronizar().catch((err) => console.warn('[BYU Companion] sincronizar:', err?.message));
-    addEventListener('DOMContentLoaded', () => estadoLlave().catch(() => {}));
+    addEventListener('DOMContentLoaded', () => { estadoLlave().catch(() => {}); opcionesDelTelefono().catch(() => {}); });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || Date.now() - ultimaSync < 60 * 1000) return;
       sincronizar().catch((err) => console.warn('[BYU Companion] sincronizar:', err?.message));

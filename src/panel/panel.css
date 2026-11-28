@@ -79,3 +79,14 @@ h2 button { font-size: var(--fs-1); padding: 2px 8px; margin-left: auto; }
 .semana ul { margin: 0; padding-left: 18px; }
 .semana li { padding: 1px 0; }
 .semana li small { color: var(--soft); font-size: var(--fs-1); }
+
+/* ---------- Teléfono (docs/15-auditoria-movil.md) ---------- */
+/* En táctil no hay "pasar el ratón": el enlace a Canvas de cada fila era invisible pero
+   tocable (toques por error). La tarea abierta ya trae su botón a Canvas. */
+@media (pointer: coarse) { .item.hoy .side .canvas { display: none; } }
+@media (max-width: 640px) {
+  .layout { gap: 0; padding: 0 12px; }
+  .layout .list { margin-top: 4px; }
+  .today { margin-top: 18px; flex-wrap: wrap; }
+  .tabs button { min-height: 36px; }
+}

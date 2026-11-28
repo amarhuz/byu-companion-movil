@@ -29,3 +29,17 @@ li a:hover { text-decoration: underline; }
 details.course summary .rc { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: var(--fs-1); padding: 1px 7px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); }
 ul.sem li { grid-template-columns: 1fr 108px minmax(120px, auto); }
 ul.sem .src { font-size: var(--fs-2); color: var(--soft); text-align: right; white-space: nowrap; }
+
+/* ---------- Teléfono (docs/15-auditoria-movil.md) ---------- */
+/* El título en su propia línea (antes salía cortado: "W05 Ap…"); debajo, tipo y fecha. */
+@media (max-width: 640px) {
+  .list { padding: 0 12px; margin-top: 14px; }
+  .acts { flex-wrap: wrap; width: 100%; }
+  .acts input { width: auto; flex: 1; min-width: 0; }
+  details.course summary { padding: 14px 16px; flex-wrap: wrap; }
+  .body { padding: 0 16px 12px; }
+  li, ul.sem li { grid-template-columns: auto 1fr 32px; row-gap: 2px; padding: 8px 0; }
+  li > a { grid-column: 1 / -1; white-space: normal; }
+  li .tag { justify-self: start; }
+  li .del { width: 32px; height: 32px; justify-self: end; }
+}

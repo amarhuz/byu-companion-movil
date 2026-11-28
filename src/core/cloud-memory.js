@@ -65,6 +65,9 @@ function rowOf(key, value) {
 
 const hash = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); };
 
+// ¿Este valor es el que trajo la última bajada? (el teléfono, para no volver a subir lo bajado)
+export const fromPull = (st, key, value) => st?.pulled?.[key] === hash(JSON.stringify(value ?? null));
+
 // Vectores para buscar por significado: con la key de la nube, en lotes; si no hay key,
 // la memoria se sube igual, sin vector.
 async function embed(c, texts) {

@@ -12,8 +12,10 @@
   </head>
   <body>
     <header>
+      <a class="back solo-movil" href="../panel/panel.html"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Hoy</a>
       <h1>Opciones</h1>
-      <p class="sub">Cada cambio se guarda solo. Nada sale de este Chrome salvo lo que pides a la nube.</p>
+      <p class="sub solo-extension">Cada cambio se guarda solo. Nada sale de este Chrome salvo lo que pides a la nube.</p>
+      <p class="sub solo-movil">Cada cambio se guarda solo. Lo que haces aquí y en la computadora es lo mismo, sincronizado.</p>
     </header>
 
     <main>
@@ -23,11 +25,27 @@
           <li><span class="dot" data-st="canvas"></span><b>Canvas</b><span id="st-canvas" class="hint"></span></li>
           <li><span class="dot" data-st="cloud"></span><b>Nube</b><span id="st-cloud" class="hint"></span></li>
           <li><span class="dot" data-st="sb"></span><b>Memoria en la nube</b><span id="st-sb" class="hint"></span></li>
-          <li><span class="dot" data-st="local"></span><b>Modelos locales</b><span id="st-local" class="hint"></span></li>
+          <li class="solo-extension"><span class="dot" data-st="local"></span><b>Modelos locales</b><span id="st-local" class="hint"></span></li>
         </ul>
       </section>
 
-      <section id="idioma" class="card">
+      <!-- Solo en el teléfono (docs/14-movil.md): la rellena la plataforma del teléfono. -->
+      <section id="telefono" class="card solo-movil">
+        <h2>Este teléfono</h2>
+        <div class="setting">
+          <div class="lab">Llave de Canvas<small id="tel-llave">…</small></div>
+          <span class="inline"><button id="tel-renovar" type="button">Renovar ahora</button></span>
+        </div>
+        <div class="setting">
+          <div class="lab">Inteligencia artificial<small id="tel-ia">…</small></div>
+        </div>
+        <div class="setting">
+          <div class="lab">Desconectar<small>Solo este teléfono: lo guardado en la nube y en la computadora no se toca.</small></div>
+          <span class="inline"><button id="tel-salir" type="button" class="ghost">Desconectar</button></span>
+        </div>
+      </section>
+
+      <section id="idioma" class="card solo-extension">
         <h2>Ayuda de idioma <span class="saved" hidden>Guardado</span></h2>
         <p class="help">Lo que aparece dentro de las páginas de BYU al activarla con ⌘E.</p>
         <div class="setting">
@@ -45,7 +63,7 @@
         <p id="pending-host" class="hint" hidden>Un video de <b id="grant-host"></b> no se deja descargar desde la extensión. <button id="btn-grant" class="ghost">Permitir ese sitio</button></p>
       </section>
 
-      <section id="sitios" class="card">
+      <section id="sitios" class="card solo-extension">
         <h2>Dónde trabaja <span class="saved" hidden>Guardado</span></h2>
         <p class="help">⌘E la activa en byupathway (también en su portal académico), Canvas y Zoom, y en los sitios que añadas. En cualquier otro, no hace nada.</p>
         <p id="site-pending" class="hint" hidden>Añadir <b id="site-pending-name"></b> a BYU. <button id="btn-site-pending" class="ghost">Permitir</button></p>
@@ -53,7 +71,7 @@
         <p id="site-hint" class="hint" hidden>Para añadir uno: clic derecho en esa página › Añadir este sitio a BYU (o solo esa página).</p>
       </section>
 
-      <section id="movil" class="card">
+      <section id="movil" class="card solo-extension">
         <h2>Tu plataforma en el teléfono</h2>
         <p class="help">En el iPhone, abre <b>amarhuz.github.io/byu-companion-movil</b> en Safari › Compartir › Añadir a pantalla de inicio. La primera vez te pide un código: cópialo aquí y pégalo allí (se pasa solo entre tus dispositivos Apple).</p>
         <p class="row"><button id="btn-movil" type="button" class="primary">Copiar código de conexión</button><span id="movil-msg" class="msg"></span></p>
@@ -70,7 +88,7 @@
           </div>
         </section>
 
-        <section id="servicios" class="card">
+        <section id="servicios" class="card solo-extension">
           <h2>Servicios y claves <span class="saved" hidden>Guardado</span></h2>
           <p class="help">Las claves viven solo en este Chrome: no salen en la exportación ni suben a la memoria en la nube.</p>
 
@@ -115,7 +133,7 @@
           </div>
         </section>
 
-        <section id="memoria" class="card">
+        <section id="memoria" class="card solo-extension">
           <h2>Copia de seguridad</h2>
           <div class="setting">
             <div class="lab">Todo lo guardado<small id="memoria-size"></small></div>
@@ -128,7 +146,7 @@
           <p id="memoria-msg" class="msg"></p>
         </section>
 
-        <section id="modelos" class="card">
+        <section id="modelos" class="card solo-extension">
           <h2>Modelos locales</h2>
           <p class="help">Traducción y detección de idioma corren en tu Mac, gratis. La primera vez hay que descargarlos (el modelo de IA local ocupa varios GB).</p>
           <table class="status">

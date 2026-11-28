@@ -31,7 +31,7 @@ for f in $(find "$DEST/src" -name '*.html' -not -path '*/vendor/*'); do
 import sys
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
-if 'movil/plataforma.js' not in s:
+if '<script src="../../movil/plataforma.js">' not in s:
     s = s.replace('<head>', '<head>\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <meta name="apple-mobile-web-app-capable" content="yes" />\n    <link rel="manifest" href="../../manifest.webmanifest" />\n    <link rel="apple-touch-icon" href="../../movil/icono-180.png" />\n    <script src="../../movil/plataforma.js"></script>', 1)
 open(p, 'w', encoding='utf-8').write(s)
 EOF

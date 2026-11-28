@@ -495,3 +495,27 @@ textarea.jg-ta { width: 100%; font: inherit; font-size: var(--fs-3); padding: 8p
 textarea.jg-pegar { min-height: 120px; max-height: 240px; }
 .field select.choice { font: inherit; font-size: var(--fs-3); padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); color: var(--ink); }
 .jg-hechos + .jg-mini { margin: -2px 0 10px; }
+
+/* ---------- Teléfono (docs/15-auditoria-movil.md) ---------- */
+@media (max-width: 640px) {
+  /* La barra: el título de la tarea, no la dirección de Canvas. */
+  .bar .who .src { display: none; }
+  .bar .who strong { font-size: var(--fs-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  /* Tarjetas con margen: antes tocaban los bordes de la pantalla. */
+  .card, .fold, .steps, .lib { margin-left: 12px; margin-right: 12px; }
+  .card { padding: 16px 16px; margin-top: 14px; margin-bottom: 0; }
+  .fold { margin-top: 14px; margin-bottom: 0; }
+  /* Los pasos, en una sola fila que se desliza. */
+  .steps { flex-wrap: nowrap; overflow-x: auto; margin-top: 12px; margin-bottom: 0; padding-bottom: 2px; scrollbar-width: none; }
+  .steps::-webkit-scrollbar { display: none; }
+  .steps a { flex: none; min-height: 36px; }
+  .steps:empty { display: none; }
+  /* Destacados: el rótulo encima y el texto a todo el ancho (en dos columnas quedaba estrecho). */
+  .brief dl { grid-template-columns: 1fr; gap: 2px; }
+  .brief dl dt { margin-top: 10px; }
+  .brief dl dt:first-child { margin-top: 0; }
+  .doc { padding: 20px 16px; margin: 14px 12px 64px; border-radius: var(--r-3); }
+  .lib li { grid-template-columns: auto 1fr 32px; row-gap: 2px; }
+  .lib li a { grid-column: 1 / -1; white-space: normal; }
+  .lib li .tag { justify-self: start; }
+}

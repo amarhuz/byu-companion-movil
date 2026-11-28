@@ -122,7 +122,11 @@ async function refresh() {
     render();
     prepararSemana();
   } catch (err) {
-    if (err.code === 'canvas-login') {
+    if (err.code === 'canvas-login' && globalThis.BYU_MOVIL) {
+      // En el teléfono no hay sesión de navegador: Canvas va con la llave (docs/14-movil.md).
+      note('Canvas no aceptó la llave del teléfono.');
+      BYU_MOVIL.renovarLlave();
+    } else if (err.code === 'canvas-login') {
       $('#msg').innerHTML = `La sesión de Canvas caducó. <a href="${origin}" target="_blank" rel="noreferrer">Abre Canvas e inicia sesión</a>, y luego pulsa Actualizar.`;
       $('#msg').hidden = false;
     } else note('No se pudo leer Canvas: ' + humanError(err));

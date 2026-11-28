@@ -117,8 +117,12 @@ async function checkCloud() {
   setSt('cloud', cloudState.ok, cloudState.text);
 }
 
+// Acepta milisegundos o una fecha en texto (la memoria guarda "last" como fecha ISO: antes salía
+// "hace NaN días").
 function ago(ts) {
-  const m = Math.round((Date.now() - ts) / 60000);
+  const t = typeof ts === 'number' ? ts : Date.parse(ts);
+  if (!Number.isFinite(t)) return '';
+  const m = Math.round((Date.now() - t) / 60000);
   if (m < 2) return 'hace un momento';
   if (m < 60) return `hace ${m} min`;
   const h = Math.round(m / 60);

@@ -191,3 +191,27 @@ a svg.ic { margin-left: 2px; opacity: .8; }
 .bar input[type=search] { width: 220px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-2); }
 .back { display: inline-flex; align-items: center; gap: 4px; color: var(--soft); text-decoration: none; font-size: var(--fs-2); padding: 6px 8px 6px 4px; border-radius: 999px; }
 .back:hover { background: var(--fill); color: var(--ink); }
+
+/* ---------- Teléfono y pantallas táctiles (docs/15-auditoria-movil.md) ----------
+   html.movil la pone movil/plataforma.js (la app del iPhone); html.app, si se abrió desde el
+   icono de inicio. Lo demás vale también para una ventana estrecha de la extensión. */
+html:not(.movil) .solo-movil { display: none !important; }
+html.movil .solo-extension { display: none !important; }
+html.movil { -webkit-tap-highlight-color: transparent; }
+html.movil body { padding-bottom: env(safe-area-inset-bottom); }
+html.movil :is(button, a, summary, label, input, select, textarea) { touch-action: manipulation; }
+html.app .bar { padding-top: max(8px, env(safe-area-inset-top)); }
+@media (pointer: coarse) {
+  /* Safari amplía la página al tocar un campo con letra de menos de 16 px. */
+  input, select, textarea { font-size: 16px !important; }
+  /* Toques cómodos: los controles de la barra y los menús no bajan de 40-44 px. */
+  .segmented button { min-height: 36px; padding: 6px 14px; }
+  button.icon, .icon-btn { width: 40px; height: 40px; }
+  .back { min-height: 40px; padding-right: 12px; }
+  .menu .sheet :is(button, a) { min-height: 44px; display: flex; align-items: center; }
+}
+@media (max-width: 640px) {
+  .bar { padding: 8px 12px; gap: 8px 10px; }
+  .bar input[type=search] { width: auto; flex: 1; min-width: 0; }
+  .menu .sheet { max-width: calc(100vw - 24px); }
+}
