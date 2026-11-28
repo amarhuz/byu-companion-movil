@@ -28,12 +28,18 @@ export function pathKey(url) {
 }
 
 // Posición de cada elemento en los módulos del curso: módulo × 1000 + orden dentro. Los
-// que no están en ningún módulo no aparecen. Se guarda un día por curso.
-export async function moduleOrder(origin, courseId) {
+// que no están en ningún módulo no aparecen. Se guarda un día por curso; pero si no conoce
+// algo pendiente (`needed`: sus rutas) y tiene más de una hora, se vuelve a leer. Una semana
+// nueva que el curso abre a mitad del día quedaba sin posición en el aparato que leyó antes:
+// la computadora y el teléfono ordenaban Todo distinto (27-11).
+const ORDER_RETRY = 36e5;
+export async function moduleOrder(origin, courseId, needed = []) {
   const key = 'moduleOrderCache';
   const { [key]: cache = {} } = await chrome.storage.local.get(key);
   const hit = cache[courseId];
-  if (hit && Date.now() - hit.at < ORDER_TTL) return hit.order;
+  const age = hit ? Date.now() - hit.at : Infinity;
+  const falta = hit && needed.some((k) => k && hit.order[k] === undefined);
+  if (hit && age < ORDER_TTL && !(falta && age > ORDER_RETRY)) return hit.order;
   const mods = await apiAll(origin, `/courses/${courseId}/modules?include[]=items&per_page=50`);
   const order = {};
   // El html_url de un elemento de módulo apunta al módulo ("/modules/items/…"), no al
@@ -162,7 +168,7 @@ async function quizSize(origin, courseId, quizId) {
 export async function measureAll(origin, items) {
   const courses = [...new Set(items.map((it) => it.courseId).filter(Boolean))];
   const orders = {};
-  await Promise.all(courses.map(async (c) => { orders[c] = await moduleOrder(origin, c).catch(() => ({})); }));
+  await Promise.all(courses.map(async (c) => { orders[c] = await moduleOrder(origin, c, items.filter((it) => it.courseId === c).map((it) => pathKey(it.url))).catch(() => ({})); }));
   const sizes = await sizesOf(origin, items);
   return items.map((it, i) => ({ ...it, orden: orders[it.courseId]?.[pathKey(it.url)] ?? null, size: sizes[i] }));
 }

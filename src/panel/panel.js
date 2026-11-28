@@ -254,7 +254,9 @@ async function render() {
 async function attachOrder() {
   const courses = [...new Set(items.map((it) => it.courseId).filter(Boolean))];
   const orders = {};
-  await Promise.all(courses.map(async (c) => { orders[c] = await moduleOrder(origin, c).catch(() => ({})); }));
+  // Las rutas de lo pendiente: si el orden guardado no las conoce, se vuelve a leer (carga.js).
+  const pend = (c) => items.filter((it) => it.courseId === c && !it.submitted && !it.excused).map((it) => pathKey(it.url));
+  await Promise.all(courses.map(async (c) => { orders[c] = await moduleOrder(origin, c, pend(c)).catch(() => ({})); }));
   for (const it of items) it.orden = orders[it.courseId]?.[pathKey(it.url)] ?? null;
 }
 
