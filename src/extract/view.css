@@ -526,3 +526,5 @@ textarea.jg-pegar { min-height: 120px; max-height: 240px; }
   .lib li a { grid-column: 1 / -1; white-space: normal; }
   .lib li .tag { justify-self: start; }
 }
+/* Lo que borra, en rojo y al final del menú */
+#reset-page { color: var(--warn); }

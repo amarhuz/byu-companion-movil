@@ -479,6 +479,20 @@
     location.href = p;
   }, true);
 
+  // El menú "•••" es una hoja sobre la página atenuada (tokens.css): tocar fuera la cierra.
+  document.addEventListener('click', (e) => {
+    const d = e.target?.closest?.('details.menu[open]');
+    if (d && e.target === d) { e.preventDefault(); d.open = false; }
+  }, true);
+
+  // La app guardada en el teléfono (sw.js, en la raíz publicada): abre al instante y sin red.
+  // Al abrir se mira si hay versión nueva publicada; si la hay, la siguiente pantalla ya la usa.
+  if ('serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) {
+    navigator.serviceWorker.register(RAIZ + 'sw.js', { scope: RAIZ, updateViaCache: 'none' })
+      .then((reg) => reg.update().catch(() => {}))
+      .catch((err) => console.warn('[BYU Companion] app sin guardar:', err?.message));
+  }
+
   // Al abrir: lo nuevo de la nube, antes de pintar nada que dependa de ello; y la llave. Al volver
   // a la app (iOS la deja abierta por detrás), otra vez, para traer lo que se hizo en la computadora.
   if (conexion()) {

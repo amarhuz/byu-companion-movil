@@ -28,7 +28,7 @@ const SYSTEM_BRIEF = `You prepare short briefings IN SPANISH for Daniel, a Spani
 Rules:
 ${RULES}`;
 const FAMILY = {
-  redactor: ['campos-es', 'campos-chat', 'fix', 'reply-draft', 'hoja-calculo', 'preguntas', 'preguntas-archivo', 'preguntas-xlsx', 'xlsx-rellenar', 'juego', 'pesos', 'grade', 'quiz-mock'],
+  redactor: ['campos-es', 'campos-chat', 'fix', 'reply-draft', 'hoja-calculo', 'preguntas', 'preguntas-archivo', 'preguntas-xlsx', 'xlsx-rellenar', 'juego', 'grade', 'quiz-mock'],
   traductor: ['correct', 'to-english', 'draft-en', 'campos-en'],
   brief: ['briefing', 'lead-brief', 'gathering-brief', 'quiz-brief', 'reading-brief', 'announcement-brief', 'opcional-brief', 'tramite-brief', 'reading-short', 'summarize', 'summarize-merge', 'align']
 };
@@ -115,8 +115,6 @@ function buildRaw(kind, input = {}) {
       return { system: SYSTEM_PROMPT, user: quizCheckPrompt(input) };
     case 'tramite-brief':
       return { system: SYSTEM_PROMPT, user: tramiteBriefPrompt(input) };
-    case 'pesos':
-      return { system: SYSTEM_PROMPT, user: pesosPrompt(input) };
     case 'quiz-mock':
       return { system: SYSTEM_PROMPT, user: quizMockPrompt(input) };
     case 'reading-short':
@@ -367,42 +365,6 @@ function tramiteBriefPrompt({ title, markdown }) {
     '',
     cut(markdown, 6000)
   ].join('\n');
-}
-
-// Pesos relativos de lo pendiente, para repartirlo por dias. El modelo no pone tiempos:
-// compara. Las anclas fijan la escala para que dos llamadas distintas midan igual (los
-// pesos se guardan por elemento y se mezclan con los de otras llamadas).
-function pesosPrompt({ items = [] }) {
-  const lines = items.map((it) => {
-    const z = it.size || {};
-    const facts = [];
-    if (z.palabras) facts.push(`${z.palabras} words${z.lecciones ? ` (incl. ${z.lecciones} linked lesson${z.lecciones > 1 ? 's' : ''} to read)` : ''}`);
-    if (z.videos) facts.push(`${z.videos} video${z.videos > 1 ? 's' : ''}`);
-    if (z.preguntas) facts.push(`${z.preguntas} questions`);
-    if (z.minutos) facts.push(`${z.minutos} min limit`);
-    if (z.criterios) facts.push(`${z.criterios} rubric criteria`);
-    if (z.entrega) facts.push(`submit: ${z.entrega}`);
-    if (z.plantilla) facts.push('Word template to fill');
-    if (z.respuestas) facts.push(`reply to ${z.respuestas} classmates`);
-    if (z.puntos != null) facts.push(`${z.puntos} pts`);
-    if (z.tramite) facts.push('administrative');
-    return `- key=${it.key} | ${it.kind} | ${clean(it.title)} | due ${String(it.due || '').slice(0, 10)} | ${facts.join(', ') || 'no size data'}`;
-  });
-  return [
-    'Below is Daniel\'s pending course work for the coming days, one item per line, with size signals measured from Canvas. Daniel reads and writes through Spanish: he drafts in Spanish and translates, so WRITING weighs more than reading, and a quiz weighs more than a reading of the same length.',
-    'For each item give "peso": its relative effort on a 1–10 scale, consistent with these anchors:',
-    '1 = a short survey, a check-in, a one-question report',
-    '2 = a short reading (up to ~400 words, no video)',
-    '2 = a quiz of up to ~10 questions (about 15 minutes, one attempt; a math quiz with a calculator is closer to 1). Attempts allowed do not change the effort.',
-    '4 = a devotional (a 20–30 minute talk to watch), or a reading of ~1000 words with a video',
-    '5 = a full lesson (~2500 words with a video)',
-    '6 = the weekly PathwayConnect Gathering: the item in Canvas is a one-question attendance report, but the work is attending a one-hour meeting',
-    '7 = a written assignment with a rubric: draft, translate, fill a template, upload',
-    '9 = a long assignment with many rubric criteria (8 or more), an essay, or a spreadsheet built from scratch',
-    'The scale measures the TIME it takes Daniel, not difficulty or importance. Use the signals, not the title. Interpolate between anchors. Also give "motivo": IN SPANISH, at most 8 words, what the item is for within this set (e.g. "Base de la tarea del sábado", "Reporte de asistencia, un minuto", "Práctica de la lección"). Every key in the input must appear exactly once in the output.',
-    '',
-    ...lines
-  ].join('\n') + jsonNote('{"items": [{"key": "…", "peso": 5, "motivo": "…"}]}');
 }
 
 // Respuesta a un mensaje del Inbox: lo que Daniel quiere decir (en espanol), en un correo

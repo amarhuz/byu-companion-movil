@@ -1,5 +1,8 @@
-// "Qué toca": todo lo pendiente de todos los cursos, sin navegar Canvas. Al pulsar una
-// tarea se abre su extracto (se saca por la API si aún no está en la biblioteca).
+// "Qué toca": todo lo pendiente de todos los cursos, sin navegar Canvas, en dos vistas:
+// Tareas (la lista, por día de entrega) y Avisos (notas del grader, anuncios, mensajes y la nota
+// del curso). Al pulsar algo se abre su extracto (se saca por la API si aún no está guardado).
+// Hoy, el plan del día, se quitó el 28-11: Daniel trabaja desde la lista, adelantando o
+// atrasándose, y el reparto no le servía. En el teléfono las dos vistas son pestañas abajo.
 
 import { getSettings, saveSettings } from '../core/settings.js';
 import { humanError } from '../core/errores.js';
@@ -7,9 +10,8 @@ import { listTodo, listAnnouncements, listFeedback, listConversations, listCours
 import { api, extractItem, isTramite, isOpcional } from '../core/canvas.js';
 import { saveExtract, listExtracts, getExtract, sameUrl } from '../core/library.js';
 import { avanceDe } from '../core/avance.js';
-import { measureAll, moduleOrder, pathKey } from '../core/carga.js';
-import { pesosDe } from '../core/pesos.js';
-import { repartir, sortWork, dayStart, meetingDay } from '../core/hoy.js';
+import { moduleOrder, pathKey } from '../core/carga.js';
+import { sortWork, dayStart } from '../core/orden.js';
 import { prepararCola } from '../core/preparar.js';
 import { prepararAnuncio } from '../core/anuncio.js';
 import { probarModelo } from '../core/modelos.js';
@@ -23,20 +25,17 @@ const SEEN_DAYS = 14;    // cuanto se quedan a la vista los avisos ya vistos
 let origin = '';
 let items = [];
 let courseFilter = ''; // '' = todos
-let showDone = false;
-let showLater = false;
+let showDone = false;  // las entregadas, plegadas al final (se usan poco)
 let anns = [];          // anuncios de la instructora, los mas nuevos primero
-let showOldAnns = false;
+let showOldAnns = false; // los avisos ya vistos, plegados al final
 let grades = [];        // calificaciones con comentario del grader
 let inbox = [];         // mensajes de la bandeja de Canvas
 let courseGrades = [];  // nota actual por curso
-let tab = 'hoy';        // 'hoy' | 'todo'; se recuerda la ultima
-let hoySeq = 0;         // para descartar un calculo de Hoy que llega tarde
-let busyUntil = 0;      // hasta cuando Hoy esta calculando (los cambios propios no redibujan)
+let tab = 'tareas';     // 'tareas' | 'avisos'; se recuerda la ultima
 
 init().catch((err) => note(err?.message || String(err)));
 
-// Lo nuevo de la nube (lo que hizo el otro aparato) se baja al abrir Qué toca. Hoy no lo
+// Lo nuevo de la nube (lo que hizo el otro aparato) se baja al abrir Qué toca. La lista no lo
 // espera para pintarse; abrir una tarea sí (como mucho 3 s), para usar la página que ya hizo el
 // teléfono o la computadora en vez de generar otra (28-11: el W06 Devotional salió dos veces).
 const nube = ask('cloud-sync', { suave: true }).catch(() => null);
@@ -54,40 +53,39 @@ async function init() {
   // Buscar en lo guardado: por titulo, sin acentos; al escribir, sustituye la lista.
   $('#q').addEventListener('input', () => buscar($('#q').value));
   const { todoCache, annCache, gradeCache, inboxCache, courseGradeCache, panelTab } = await chrome.storage.local.get(['todoCache', 'annCache', 'gradeCache', 'inboxCache', 'courseGradeCache', 'panelTab']);
-  if (panelTab === 'todo') tab = 'todo';
-  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { tab = b.dataset.tab; chrome.storage.local.set({ panelTab: tab }); render(); });
+  // La vista: la del enlace (#avisos, al volver de un aviso), o la última que se usó.
+  tab = location.hash === '#avisos' ? 'avisos' : location.hash === '#tareas' ? 'tareas' : panelTab === 'avisos' ? 'avisos' : 'tareas';
+  for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => {
+    tab = b.dataset.tab;
+    chrome.storage.local.set({ panelTab: tab });
+    history.replaceState(null, '', '#' + tab);
+    window.scrollTo(0, 0);
+    render();
+  });
   if (annCache?.items) anns = annCache.items;
   if (gradeCache?.items) grades = gradeCache.items;
   if (inboxCache?.items) inbox = inboxCache.items;
   if (courseGradeCache?.items) courseGrades = courseGradeCache.items;
   if (todoCache?.items?.length) { items = todoCache.items; stamp(todoCache.at); render(); }
-  // Lo marcado o avanzado en otra pestana (leida, visto, partes redactadas) se refleja
-  // aqui solo, sin pulsar Actualizar. Tambien al volver a esta pestana.
-  // Solo cambios hechos fuera de esta pagina: mientras Hoy calcula (y medio segundo
-  // despues) se ignoran, porque el propio calculo escribe en el almacen y si no se
-  // redibujaria en bucle (parpadeo).
-  let t = null;
-  const soon = () => { clearTimeout(t); t = setTimeout(() => { if (Date.now() - busyUntil > 0) render(); else soon(); }, 300); };
+  // Lo marcado o avanzado en otra pestaña (leída, visto, partes redactadas) se refleja aquí
+  // solo, sin pulsar Actualizar. Mientras se prepara la semana, cada extracto guardado
+  // dispararía un redibujo: se espera al final (prepararSemana redibuja una vez).
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
-    // Mientras se prepara la semana en segundo plano, cada extracto guardado dispararia un
-    // redibujo: se espera al final (prepararSemana redibuja una vez).
-    if (preparing) return;
-    if (Object.keys(changes).some((k) => k === 'readMarks' || k.startsWith('extract:'))) soon();
+    if (area !== 'local' || preparing) return;
+    if (Object.keys(changes).some((k) => k === 'readMarks' || k.startsWith('extract:'))) soonRender();
   });
-  // Al volver a la pestana solo se redibuja si algo cambio de verdad (marcas, extractos,
-  // dia): si no, Hoy volveria a medir y a pedir pesos sin motivo.
+  // Al volver a la pestaña solo se redibuja si algo cambió de verdad (marcas, extractos, día).
   window.addEventListener('focus', async () => {
-    // Datos de Canvas de hace mas de diez minutos: se vuelven a leer solos.
+    // Datos de Canvas de hace más de diez minutos: se vuelven a leer solos.
     const { todoCache: tc } = await chrome.storage.local.get('todoCache');
     if (!tc?.at || Date.now() - tc.at > FRESH_MS) { refresh(); return; }
-    // Si acaba de subir algo en Canvas, la fila se va sola: se comprueban las tareas de hoy.
+    // Si acaba de subir algo en Canvas, la fila pasa a entregadas sola.
     if (await checkDeliveries()) { await chrome.storage.local.set({ todoCache: { at: tc.at, items } }); render(); return; }
-    const h = await huella(); if (h !== lastHuella) soon();
+    const h = await huella(); if (h !== lastHuella) soonRender();
   });
-  // Al abrir, solo se lee Canvas si lo guardado tiene mas de diez minutos (Actualizar
-  // siempre lee). Asi abrir y cerrar Que toca no cuesta 18 peticiones cada vez.
-  // El modelo de la nube: si hay uno más nuevo de su familia, se avisa arriba de Hoy.
+  // Al abrir, solo se lee Canvas si lo guardado tiene más de diez minutos (Actualizar
+  // siempre lee). Así abrir y cerrar Qué toca no cuesta 18 peticiones cada vez.
+  // El modelo de la nube: si hay uno más nuevo de su familia, se avisa arriba de Tareas.
   ask('model-check').then((m) => { if (m?.newer && m.newer !== m.dismissed) { modelUpdate = m; render(); } }).catch(() => {});
   if (!todoCache?.at || Date.now() - todoCache.at > FRESH_MS) await refresh();
   else prepararSemana();
@@ -191,7 +189,7 @@ async function prepararSemana() {
 let preparing = false;
 let prepProgress = '';
 let renderTimer = null;
-function soonRender() { clearTimeout(renderTimer); renderTimer = setTimeout(() => { if (Date.now() - busyUntil > 0) render(); else soonRender(); }, 500); }
+function soonRender() { clearTimeout(renderTimer); renderTimer = setTimeout(render, 300); }
 
 // El sello solo aparece si lo leido de Canvas es viejo: "datos de hace 3 h". Mientras se
 // prepara la semana, en su lugar, por donde va.
@@ -204,7 +202,7 @@ function paintStamp() {
 
 // ---------- Buscar en lo guardado ----------
 
-const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 async function buscar(q) {
   q = fold(q).trim();
   if (!q) { render(); return; }
@@ -213,24 +211,24 @@ async function buscar(q) {
   // Primero los titulos que empiezan por lo escrito, luego los que contienen todas las palabras.
   const score = (e) => { const t = fold(e.title); if (t.startsWith(q)) return 2; return words.every((w) => t.includes(w)) ? 1 : 0; };
   const hits = all.map((e) => ({ e, s: score(e) })).filter((x) => x.s).sort((a, b) => b.s - a.s || (b.e.at || 0) - (a.e.at || 0)).slice(0, 30);
-  $('#out').innerHTML = `<h2>Guardado <span class="n">${hits.length}</span></h2>` + (hits.length ? hits.map(({ e }) => `<div class="item"><a class="title" href="../extract/view.html?id=${encodeURIComponent(e.id)}" target="_blank" rel="noreferrer">${esc(e.title)}</a><div class="sub"><span class="tag">${esc(e.kind)}</span><span>${esc(e.course)}</span></div><div class="side"><span>${e.due ? esc(e.due) : ''}</span></div></div>`).join('') : '<p class="empty">Nada con ese título. <a href="../library/library.html">Buscar por significado en Guardado</a></p>');
+  const fila = (e) => `<a class="fila" href="../extract/view.html?id=${encodeURIComponent(e.id)}" target="_blank" rel="noreferrer"><span class="k k-${KIND_ICON[e.kind] || 'tarea'}">${icon(KIND_ICON[e.kind] || 'tarea')}</span><span class="cuerpo"><span class="t">${esc(e.title)}</span><span class="m">${esc([e.kind, shortCourse(e.course)].filter(Boolean).join(' · '))}</span></span><span class="lado"></span>${CHEV}</a>`;
+  $('#out').innerHTML = hits.length ? grupo('Guardado', hits.map(({ e }) => fila(e))) : '<p class="empty">Nada con ese título. <a href="../library/library.html">Buscar por significado en Guardado</a></p>';
 }
 
-// ---------- Agrupación ----------
+// ---------- Entregas y cambios ----------
 
-// Las tareas de hoy (las del plan fijado) se preguntan una a una a Canvas (≤4 GET): si
-// alguna ya esta entregada, se marca y desaparece de Hoy sin pulsar nada.
+// Las tareas que vencen estos días se preguntan una a una a Canvas (≤6 GET): si alguna ya
+// está entregada, pasa a entregadas sin pulsar nada.
 async function checkDeliveries() {
-  const { hoyPlan } = await chrome.storage.local.get('hoyPlan');
-  const keys = new Set((hoyPlan?.rows || []).map((r) => r.key));
-  const todays = items.filter((it) => keys.has(it.key) && !it.submitted && it.courseId && /\/assignments\/\d+/.test(it.url || ''));
+  const now = Date.now();
+  const cerca = items.filter((it) => !it.submitted && it.courseId && it.due && Math.abs(Date.parse(it.due) - now) < 3 * DAY && /\/assignments\/\d+/.test(it.url || ''));
   let changed = false;
-  await Promise.all(todays.slice(0, 6).map(async (it) => {
+  await Promise.all(cerca.slice(0, 6).map(async (it) => {
     const id = /\/assignments\/(\d+)/.exec(it.url)[1];
     try {
       const a = await api(origin, `/courses/${it.courseId}/assignments/${id}?include[]=submission`);
       const sub = a?.submission;
-      // El 0 que pone Canvas por falta sale "graded": no es una entrega (se iba de Hoy sin hacerla).
+      // El 0 que pone Canvas por falta sale "graded": no es una entrega.
       const done = isDelivered(sub, a.submission_types || []);
       if (done && !it.submitted) { it.submitted = true; it.graded = sub.workflow_state === 'graded'; changed = true; }
     } catch { /* sin red: se vera al Actualizar */ }
@@ -238,8 +236,8 @@ async function checkDeliveries() {
   return changed;
 }
 
-// Una huella barata de lo que puede cambiar Hoy desde fuera: marcas de leido, el indice de
-// extractos (con su avance) y el dia.
+// Una huella barata de lo que puede cambiar la lista desde fuera: marcas de leído, el índice
+// de extractos (con su avance) y el día.
 let lastHuella = '';
 async function huella() {
   const { readMarks: rm = {}, library: extractIndex = [] } = await chrome.storage.local.get(['readMarks', 'library']);
@@ -254,10 +252,13 @@ async function render() {
   for (const it of items) if (readMarks[it.url]) it.submitted = true;
   await attachOrder();
   renderCourses();
-  for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
-  if (tab === 'hoy') return renderHoy();
-  hoySeq++;
-  renderTodo();
+  for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
+  const titulo = tab === 'avisos' ? 'Avisos' : 'Tareas';
+  const t = $('#titulo'); if (t) t.textContent = titulo;
+  document.title = globalThis.BYU_MOVIL ? titulo : 'Qué toca';
+  pintarInsignia();
+  if ($('#q').value.trim()) return buscar($('#q').value);
+  return tab === 'avisos' ? renderAvisos() : renderTareas();
 }
 
 // El orden del modulo de Canvas en cada elemento (una llamada por curso, guardada un
@@ -270,130 +271,6 @@ async function attachOrder() {
   await Promise.all(courses.map(async (c) => { orders[c] = await moduleOrder(origin, c, pend(c)).catch(() => ({})); }));
   for (const it of items) it.orden = orders[it.courseId]?.[pathKey(it.url)] ?? null;
 }
-
-// ---------- Hoy: solo lo de hoy, en orden ----------
-
-// Lo pendiente se mide (Canvas), se pesa (modelo, guardado por elemento) y se reparte
-// (aritmetica) entre los dias que quedan hasta la entrega que mas aprieta.
-async function renderHoy() {
-  const now = Date.now();
-  const seq = ++hoySeq;
-  busyUntil = Infinity;
-  try { await renderHoyNow(now, seq); } finally { busyUntil = Date.now() + 600; }
-}
-
-async function renderHoyNow(now, seq) {
-  const list = items.filter((it) => !courseFilter || it.course === courseFilter);
-  // La semana se planifica con lo de la semana (hasta el domingo incluido). Lo de la
-  // siguiente no entra nunca: entra cuando llegue su semana. Si esta ya esta hecha, Hoy
-  // queda vacio.
-  const weekEnd = sundayOf(now) + 8 * DAY;
-  const pending = list.filter((it) => !it.submitted && !it.excused && it.due && Date.parse(it.due) < weekEnd);
-  const notices = modelNotice() + freshNotices(now);
-  if (!pending.length) { $('#out').innerHTML = hoyHeader(now, null) + notices + '<p class="empty">Nada pendiente esta semana.</p>'; wire(); return; }
-  $('#out').innerHTML = hoyHeader(now, null) + notices + '<p class="empty">Preparando el día…</p>';
-  wire();
-  let work;
-  try {
-    // El plan del día y los pesos pueden venir del otro aparato: primero la nube.
-    await nubeLista();
-    if (seq !== hoySeq) return;
-    work = await pesosDe(await measureAll(origin, pending));
-  } catch (err) {
-    if (seq !== hoySeq) return;
-    $('#out').innerHTML = hoyHeader(now, null) + notices + `<p class="empty">No se pudo medir lo pendiente: ${esc(humanError(err))}</p>`;
-    wire();
-    return;
-  }
-  if (seq !== hoySeq) return;
-  const settings = await getSettings();
-  const avance = await avances(work);
-  if (seq !== hoySeq) return;
-  // Lo ya hecho dentro de la extension descuenta: una tarea a medio redactar pesa menos.
-  const plan = work.map((it) => withGathering({ ...it, avance: avance[it.key] || 0, peso: Math.max(0.5, it.peso * (1 - (avance[it.key] || 0))), saltar: isOpcional(it.title), fijo: it.kind === 'Evento', at: it.kind === 'Evento' ? Date.parse(it.due) : null, done: false }, settings, now));
-  const r = repartir(plan, now, CALENDARIO);
-  const hoy = await pinToday(r, plan, now);
-  if (seq !== hoySeq) return;
-  const rows = hoy.map((it) => hoyRow(it, now)).join('');
-  // Hecho lo de hoy: lo siguiente del plan, de una en una y con nombre, por si quiere
-  // adelantar (Daniel, 22-09: "de una en una, no de dos"). Hecha esa, se ofrece la siguiente.
-  const next = hoyDone ? r.hoy.filter((it) => !it.fijo).slice(0, 1) : [];
-  const ahead = next.length ? ` <button class="link" id="adelantar">Adelantar: ${esc(next[0].title)}${next[0].sesiones ? ` (sesión ${next[0].sesion} de ${next[0].sesiones})` : ''}</button>` : '';
-  const empty = r.descanso ? 'Hoy es descanso. Lo de la semana empieza el lunes.' : hoyDone ? 'Hoy está hecho.' + ahead : 'Nada pendiente hasta la próxima entrega.';
-  $('#out').innerHTML = hoyHeader(now, r) + askGatheringDay(plan, settings) + notices + (rows || `<p class="empty">${empty}</p>`) + proximosDias(plan, hoy, now);
-  for (const b of $('#out').querySelectorAll('[data-gday]')) b.addEventListener('click', async () => {
-    const gd = { ...(settings.gatheringDay || {}), [b.dataset.course]: Number(b.dataset.gday) };
-    await saveSettings({ gatheringDay: gd });
-    render();
-  });
-  $('#adelantar')?.addEventListener('click', async () => {
-    const { hoyPlan } = await chrome.storage.local.get('hoyPlan');
-    await chrome.storage.local.set({ hoyPlan: { ...hoyPlan, rows: [...(hoyPlan?.rows || []), ...next] } });
-    render();
-  });
-  wire();
-}
-
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-
-// Los próximos días, plegados (28-09): el reparto ya se calculaba para toda la semana, pero
-// solo se veía hoy, y Daniel quería revisarlo al empezar la semana. Solo para mirar: cada día
-// se vuelve a calcular con lo que quede, así que puede cambiar si hoy se hace más o menos.
-// Se reparte desde mañana dando por hecho lo fijado para hoy (su parte, si va partido): el
-// plan recalculado sin eso ponía una tarea en su sesión 1 hoy y entera otra vez el martes.
-function proximosDias(plan, hoy, now) {
-  const hecho = new Map();
-  for (const h of hoy) if (!h.fijo) hecho.set(h.key, (hecho.get(h.key) || 0) + (h.frac ?? 1));
-  const resto = plan.map((it) => {
-    const f = hecho.get(it.key);
-    if (!f) return it;
-    // Lo que hoy lleva una sesión sigue con su número: el resto es la sesión 2, no "corta".
-    return f >= 0.99 ? { ...it, done: true } : { ...it, peso: it.peso * (1 - f), previas: 1 };
-  });
-  const t = new Date(now);
-  const manana = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1, 8).getTime();
-  const days = (repartir(resto, manana, CALENDARIO).plan || []).filter((d) => d.hoy.length);
-  if (!days.length) return '';
-  const sesion = (it) => { const p = it.previas || 0; return it.sesiones || p ? `sesión ${p + (it.sesion || 1)} de ${p + (it.sesiones || 1)}` : ''; };
-  const row = (it) => `<li>${esc(it.title)} <small>${esc(it.fijo ? 'reunión' : sesion(it) || SIZE(it.peso))}</small></li>`;
-  return `<details class="semana"><summary>Ver los próximos días</summary>${days.map((d) => `<div class="dia"><b>${esc(cap(new Date(d.at).toLocaleDateString('es', { weekday: 'long', day: 'numeric' })))}</b><ul>${d.hoy.map(row).join('')}</ul></div>`).join('')}</details>`;
-}
-
-// El plan del dia se fija la primera vez que se calcula ese dia. Despues, lo hecho
-// desaparece y no entra nada nuevo (si no, terminar lo de hoy traeria mas trabajo a hoy);
-// solo se anade lo que haya que tener hoy (su fecha, o la vispera del Gathering). Manana se
-// calcula de nuevo con lo que quede: ahi se acumula lo que no se hizo. Si cambia la forma
-// de repartir (HOY_V), el dia se vuelve a calcular solo, sin boton.
-// Lo guardado es lo fijado (hecho o no), no lo que queda: antes se guardaba la lista ya
-// filtrada y, al terminar, el siguiente redibujo no sabia que el dia habia tenido cosas
-// ("Hoy esta hecho" pasaba a "Nada pendiente" y se perdia Adelantar; 22-09).
-const HOY_V = 6; // 6: el Gathering no gasta el día (26-10) · 5: sábado libre (26-10) · 2: el plan mas parejo entre ritmos (22-09) · 3: la vispera del Gathering y el devocional antes (22-09) · 4: ritmo por tramos y orden del curso (28-09)
-let hoyDone = false;
-async function pinToday(r, plan, now) {
-  const today = dayStart(now);
-  const { hoyPlan } = await chrome.storage.local.get('hoyPlan');
-  const pending = new Map(plan.map((it) => [it.key, it]));
-  const hastaHoy = (it) => (it.hasta ?? dayStart(Date.parse(it.due))) <= today;
-  let rows;
-  let pinned;
-  if (hoyPlan?.day === today && hoyPlan.v === HOY_V) {
-    // Lo fijado que siga pendiente, con el avance al dia; mas lo que haya que tener hoy y no estuviera.
-    const have = new Set(hoyPlan.rows.map((x) => x.key));
-    const added = r.hoy.filter((it) => !have.has(it.key) && hastaHoy(it));
-    pinned = [...hoyPlan.rows, ...added];
-    rows = pinned.filter((row) => pending.has(row.key)).map((row) => ({ ...row, ...pick(pending.get(row.key)) }));
-    hoyDone = !rows.length && pinned.length > 0;
-  } else {
-    rows = r.hoy;
-    pinned = rows;
-    hoyDone = false;
-  }
-  await chrome.storage.local.set({ hoyPlan: { day: today, v: HOY_V, rows: pinned } });
-  return rows;
-}
-
-// Lo que cambia de un elemento a lo largo del dia sin cambiar el plan.
-const pick = (it) => ({ avance: it.avance, peso: it.peso, motivo: it.motivo });
 
 // Avance de cada tarea pendiente segun lo guardado en la Memoria (esqueleto, partes
 // redactadas, entregable). { [key]: 0..1 }
@@ -412,61 +289,79 @@ async function avances(work) {
   return out;
 }
 
-// El domingo no se estudia; el sabado remata, no carga.
-// Sábado y domingo, descanso (26-10, Daniel: "dejar el sábado libre"; antes el sábado era
-// ligero y remataba lo corto de lo que vence ese día). Lo que vence el sábado se termina el
-// viernes; el sábado solo cuenta si se llega a él con algo que vence ese día.
-const CALENDARIO = { descanso: [0, 6], ligero: [] };
-const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+// ---------- Tareas: lo pendiente, por día de entrega ----------
 
-// El Gathering en Canvas es un reporte de asistencia con fecha de sabado; el trabajo es la
-// reunion de una hora, un dia fijo de la semana (por curso; miercoles si aun no se sabe).
-// Pasada la reunion, queda solo el reporte: un minuto.
-function withGathering(it, settings, now) {
-  if (it.kind !== 'Gathering') return it;
-  const wd = settings.gatheringDay?.[it.courseId] ?? 3;
-  const at = meetingDay(it.due, wd).getTime() + 18 * 36e5;
-  if (dayStart(at) < dayStart(now)) return { ...it, peso: 1, motivo: 'Reporte de asistencia, un minuto', fijo: false, at: null };
-  return { ...it, fijo: true, at, motivo: it.motivo || 'Reunión semanal, una hora' };
-}
+const KIND_ICON = { Tarea: 'tarea', 'Discusión': 'discusion', Cuestionario: 'cuestionario', Lectura: 'lectura', Devocional: 'devocional', Gathering: 'gathering', Evento: 'evento', Anuncio: 'anuncio', Mensaje: 'mail' };
+const CHEV = '<svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5 6.5 6.5l-5 5"/></svg>';
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Un curso con Gathering y sin dia conocido: se pregunta una vez, en una linea.
-function askGatheringDay(plan, settings) {
-  const seen = new Set();
-  const out = [];
-  for (const it of plan) {
-    if (it.kind !== 'Gathering' || !it.courseId || seen.has(it.courseId) || settings.gatheringDay?.[it.courseId] != null) continue;
-    seen.add(it.courseId);
-    out.push(`<p class="ask">¿Qué día es el Gathering de ${esc(it.course)}? ${[1, 2, 3, 4, 5].map((d) => `<button data-gday="${d}" data-course="${esc(it.courseId)}">${WEEKDAYS[d]}</button>`).join('')}</p>`);
+async function renderTareas() {
+  const now = Date.now();
+  const list = items.filter((it) => !courseFilter || it.course === courseFilter);
+  const pending = list.filter((it) => !it.submitted && !it.excused);
+  const done = list.filter((it) => it.submitted || it.excused);
+  const at = (it) => Date.parse(it.due);
+  const late = pending.filter((it) => it.due && at(it) < now);
+  const dated = pending.filter((it) => it.due && at(it) >= now);
+  const undated = pending.filter((it) => !it.due);
+  // En qué va cada tarea (lo hecho dentro de la extensión): se ve en la fila, sin abrirla.
+  const avance = await avances(pending);
+  const fila = (it) => filaTarea(it, now, avance[it.key] || 0);
+  const out = [modelNotice()];
+  if (late.length) out.push(grupo('Atrasadas', sortWork(late).map(fila), 'late'));
+  const dias = new Map();
+  for (const it of sortWork(dated)) { const d = dayStart(at(it)); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(it); }
+  for (const [d, its] of dias) out.push(grupo(diaDe(d, now), its.map(fila), d === dayStart(now) ? 'today' : ''));
+  if (undated.length) out.push(grupo('Sin fecha', sortWork(undated).map(fila)));
+  if (!pending.length) out.push('<p class="empty">Nada pendiente: todo está entregado.</p>');
+  // Las entregadas, plegadas y discretas al final: se miran poco (Daniel, 28-11).
+  if (done.length) {
+    out.push(`<p class="discreto"><button class="link" id="toggle-done">${showDone ? 'Ocultar las entregadas' : `Ver las entregadas (${done.length})`}</button></p>`);
+    if (showDone) out.push(grupo('Entregadas', [...done].sort((a, b) => (b.due ? Date.parse(b.due) : 0) - (a.due ? Date.parse(a.due) : 0)).map((it) => filaTarea(it, now, 0)), 'done'));
   }
-  return out.join('');
+  if (tab !== 'tareas') return;
+  $('#out').innerHTML = out.join('');
+  wire();
 }
 
-function hoyHeader(now, r) {
-  const day = cap(new Date(now).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }));
-  const next = r?.entrega ? ` · próxima entrega ${new Date(r.entrega).toLocaleDateString('es', { weekday: 'long', day: 'numeric' })} (${r.dias === 1 ? 'hoy' : r.dias + ' días'})` : '';
-  // La ruedita recalcula el plan del dia desde cero (lo normal es no tocarla).
-  return `<p class="today"><span><b>${esc(day)}</b>${esc(next)}</span></p>`;
+// "Hoy · sábado 28", "Mañana · domingo 29", "Martes 1"; de la semana siguiente en adelante, con mes.
+function diaDe(d, now) {
+  const hoy = dayStart(now);
+  const nombre = new Date(d).toLocaleDateString('es', d - hoy > 6 * DAY ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'long', day: 'numeric' });
+  if (d === hoy) return `Hoy · ${nombre}`;
+  if (d === dayStart(hoy + 30 * 36e5)) return `Mañana · ${nombre}`;
+  return cap(nombre);
 }
 
-const SIZE = (peso) => (peso <= 2 ? 'corta' : peso <= 5 ? 'media' : 'larga');
+function grupo(title, rows, cls = '') {
+  return `<section class="grupo ${cls}"><h2>${title} <span class="n">${rows.length}</span></h2><div class="filas">${rows.join('')}</div></section>`;
+}
 
-// La fila de Hoy dice lo justo: titulo; una linea con tipo, curso y tamano; a la derecha
-// cuando vence; el avance, una barra fina bajo el titulo. El motivo del peso es interno.
-function hoyRow(it, now) {
-  const due = Date.parse(it.due);
+// Una fila: el tipo (icono), el título y una línea con el tipo, los puntos y su estado. La
+// fecha la dice el día del grupo; a la derecha, solo lo urgente (vence hoy, venció).
+function filaTarea(it, now, a) {
+  const due = it.due ? Date.parse(it.due) : null;
+  const done = it.submitted || it.excused;
+  const k = KIND_ICON[it.kind] || 'tarea';
   const canOpen = !!(it.ref || parseItemUrl(it.url));
-  const size = it.sesiones ? `sesión ${it.sesion} de ${it.sesiones}` : SIZE(it.peso);
-  const when = it.fijo && it.at ? 'reunión ' + new Date(it.at).toLocaleDateString('es', { weekday: 'short', day: 'numeric' }) : due < now ? 'vencida' : 'vence ' + new Date(due).toLocaleDateString('es', { weekday: 'short', day: 'numeric' });
-  const kindLabel = isTramite(it.title) && it.kind !== 'Gathering' ? 'trámite' : it.kind.toLowerCase();
-  return `<div class="item hoy${it.avance ? ' started' : ''}">
-    ${canOpen ? `<a class="title" href="#" data-open="${esc(it.url)}">${esc(it.title)}</a>` : `<a class="title" href="${esc(it.url)}" target="_blank" rel="noreferrer">${esc(it.title)}</a>`}
-    <div class="sub"><span>${esc(kindLabel)}</span><span>${esc(shortCourse(it.course))}</span><span>${esc(size)}</span>${it.avance ? `<span class="avance" title="${Math.round(it.avance * 100)} % hecho"><i style="width:${Math.round(it.avance * 100)}%"></i></span>` : ''}</div>
-    <div class="side">
-      <span class="due ${due < now ? 'late' : ''}">${esc(when)}</span>
-      <a class="canvas" href="${esc(it.url)}" target="_blank" rel="noreferrer" title="Abrir en Canvas">Canvas ${icon('external')}</a>
-    </div>
-  </div>`;
+  const tipo = isTramite(it.title) && it.kind !== 'Gathering' ? 'Trámite' : it.kind + (isOpcional(it.title) ? ' · opcional' : '');
+  const meta = [tipo];
+  if (it.points) meta.push(`${it.points} pts`);
+  const lado = done ? `<span class="ok">${doneLabel(it)}</span>`
+    : due == null ? ''
+    : due < now ? `<span class="late">${relative(due, now)}</span>`
+    : dayStart(due) === dayStart(now) ? `<span class="soon">en ${Math.max(1, Math.round((due - now) / 36e5))} h</span>` : '';
+  const attrs = canOpen ? `href="#" data-open="${esc(it.url)}"` : `href="${esc(it.url)}" target="_blank" rel="noreferrer"`;
+  return `<a class="fila${done ? ' done' : ''}" ${attrs}><span class="k k-${k}">${icon(k)}</span><span class="cuerpo"><span class="t">${esc(it.title)}</span><span class="m">${esc(meta.join(' · '))}${done ? '' : estadoDe(it, a)}</span></span><span class="lado">${lado}</span>${CHEV}</a>`;
+}
+
+// El estado de una tarea escrita según lo hecho en la extensión (avance.js).
+function estadoDe(it, a) {
+  if (it.missing) return ' <span class="estado falta">Falta</span>';
+  if (!['Tarea', 'Discusión'].includes(it.kind) || isTramite(it.title)) return '';
+  if (a >= 0.9) return ' <span class="estado listo">Lista para subir</span>';
+  if (a > 0.05) return ` <span class="estado curso">En progreso · ${Math.round(a * 100)} %</span>`;
+  return '';
 }
 
 // "PC101.065 - Life Skills" → "PC101 · Life Skills"
@@ -512,57 +407,16 @@ async function useNewerModel() {
   }
 }
 
-// Avisos sin ver (anuncios, mensajes, notas): siempre arriba de Hoy, sin cabecera.
-function freshNotices(now) {
-  return noticeList().filter((a) => !readMarks[a.key]).map((a) => a.grade ? gradeRow(a, now) : a.msg ? msgRow(a, now) : annRow(a, now)).join('');
-}
-
 function wire() {
   $('#model-use')?.addEventListener('click', useNewerModel);
   $('#model-later')?.addEventListener('click', async () => { await ask('model-dismiss').catch(() => {}); modelUpdate = null; render(); });
   $('#toggle-done')?.addEventListener('click', () => { showDone = !showDone; render(); });
-  $('#toggle-later')?.addEventListener('click', () => { showLater = !showLater; render(); });
   $('#toggle-anns')?.addEventListener('click', () => { showOldAnns = !showOldAnns; render(); });
   for (const a of $('#out').querySelectorAll('[data-open]')) a.addEventListener('click', (e) => { e.preventDefault(); open(a); });
-  for (const a of $('#out').querySelectorAll('[data-msg]')) a.addEventListener('click', (e) => { e.preventDefault(); window.open(`../extract/view.html?msg=${encodeURIComponent(a.dataset.msg)}`, '_blank'); });
+  for (const a of $('#out').querySelectorAll('[data-msg]')) a.addEventListener('click', (e) => { e.preventDefault(); window.open(`../extract/view.html?msg=${encodeURIComponent(a.dataset.msg)}&desde=avisos`, '_blank'); });
 }
 
-// ---------- Todo: la lista completa por semanas ----------
-
-function renderTodo() {
-  const now = Date.now();
-  // Semanas del curso, no "los proximos siete dias": de domingo a sabado, para que la
-  // semana termine con la entrega del sabado a las 23:59.
-  const weekStart = sundayOf(now);
-  const weekEnd = weekStart + 7 * DAY;
-  const list = items.filter((it) => !courseFilter || it.course === courseFilter);
-  const pending = list.filter((it) => !it.submitted && !it.excused);
-  const done = list.filter((it) => it.submitted || it.excused);
-  const at = (it) => Date.parse(it.due);
-  const late = pending.filter((it) => it.due && at(it) < now);
-  const week = pending.filter((it) => it.due && at(it) >= now && at(it) < weekEnd);
-  // Solo esta semana a la vista; lo demas, plegado en Despues.
-  const later = pending.filter((it) => it.due && at(it) >= weekEnd);
-  const undated = pending.filter((it) => !it.due);
-
-  const out = [];
-  out.push(announcements(now));
-  if (late.length) out.push(section('Atrasadas', late, 'late'));
-  out.push(section(`Esta semana <small>${range(weekStart, weekEnd)}</small>`, week));
-  if (later.length) {
-    // Lo de mas adelante, plegado: lo que importa es esta semana y la que viene.
-    out.push(`<h2>Después <span class="n">${later.length}</span><button id="toggle-later">${showLater ? 'Ocultar' : 'Ver'}</button></h2>`);
-    if (showLater) out.push(sortWork(later).map((it) => row(it, now)).join(''));
-  }
-  if (undated.length) out.push(section('Sin fecha', undated));
-  if (done.length) {
-    out.push(`<h2>Entregadas <span class="n">${done.length}</span><button id="toggle-done">${showDone ? 'Ocultar' : 'Ver'}</button></h2>`);
-    // Las entregadas, de la mas reciente a la mas antigua: lo que se busca es lo ultimo.
-    if (showDone) out.push([...done].sort((a, b) => (b.due ? Date.parse(b.due) : 0) - (a.due ? Date.parse(a.due) : 0)).map((it) => row(it, now)).join(''));
-  }
-  $('#out').innerHTML = out.join('');
-  wire();
-}
+// ---------- Avisos: notas, anuncios y mensajes ----------
 
 // Los anuncios de la instructora: los que no has visto, arriba; los ya vistos, plegados.
 // Se abren en la extension (texto en espanol y resumen de sus videos), no en Canvas.
@@ -575,69 +429,55 @@ function noticeList() {
   ].sort((a, b) => Date.parse(b.posted || 0) - Date.parse(a.posted || 0));
 }
 
-function announcements(now) {
+function renderAvisos() {
+  const now = Date.now();
   const list = noticeList();
-  if (!list.length) return '';
-  // Como los anuncios: solo cuenta la marca de la extension, no el estado de Canvas.
-  // Los vistos caducan a las dos semanas: lo que abriste esta en Guardado, y la lista no
-  // crece sin fin con dos o tres cursos. Los no vistos se quedan hasta que los veas.
+  // Como los anuncios: solo cuenta la marca de la extensión, no el estado de Canvas. Los
+  // vistos caducan a las dos semanas (lo abierto está en Guardado) y van plegados al final:
+  // se miran poco (Daniel, 28-11). Los no vistos se quedan hasta que los veas.
   const isSeen = (a) => !!readMarks[a.key];
   const fresh = list.filter((a) => !isSeen(a));
   const seen = list.filter((a) => isSeen(a) && now - Date.parse(a.posted || 0) < SEEN_DAYS * DAY);
-  const head = `<h2>Anuncios <span class="n">${fresh.length ? fresh.length + ' nuevo' + (fresh.length > 1 ? 's' : '') : ''}</span>${seen.length ? `<button id="toggle-anns">${showOldAnns ? 'Ocultar vistos' : `Ver vistos (${seen.length})`}</button>` : ''}</h2>`;
-  const rows = [...fresh, ...(showOldAnns ? seen : [])].map((a) => a.grade ? gradeRow(a, now) : a.msg ? msgRow(a, now) : annRow(a, now)).join('');
-  // Sin anuncios nuevos, solo la cabecera con el boton de ver los vistos: nada que estorbe.
-  return head + rows;
+  const fila = (a) => a.grade ? gradeRow(a) : a.msg ? msgRow(a) : annRow(a);
+  const out = [notaDelCurso()];
+  out.push(fresh.length ? grupo('Sin ver', fresh.map(fila)) : '<p class="empty">Nada nuevo. Cuando la instructora publique un anuncio, te califiquen o te escriban, aparece aquí.</p>');
+  if (seen.length) {
+    out.push(`<p class="discreto"><button class="link" id="toggle-anns">${showOldAnns ? 'Ocultar los vistos' : `Ver los vistos (${seen.length})`}</button></p>`);
+    if (showOldAnns) out.push(grupo('Vistos', seen.map(fila), 'done'));
+  }
+  $('#out').innerHTML = out.join('');
+  wire();
 }
 
-// Una calificacion con comentario, en la lista de anuncios: nota, de quien, y abre la tarea.
-function gradeRow(g, now) {
-  const at = g.gradedAt ? Date.parse(g.gradedAt) : null;
+// Cuántos avisos sin ver: el número de la pestaña Avisos.
+function pintarInsignia() {
+  const n = noticeList().filter((a) => !readMarks[a.key]).length;
+  for (const b of document.querySelectorAll('.insignia')) { b.textContent = n; b.hidden = !n; }
+}
+
+const corta = (iso) => (iso ? new Date(Date.parse(iso)).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+// La fecha de un aviso: a la derecha en la computadora; en el teléfono, en la línea de abajo
+// (a la derecha le quitaba ancho al título, que salía cortado).
+const fechaAncha = (iso) => (iso ? `<span class="solo-extension">${esc(corta(iso))}</span>` : '');
+const fechaMovil = (iso) => (iso ? `<span class="solo-movil">· ${esc(corta(iso))}</span>` : '');
+
+// Una calificación con comentario: nota, de quién, y abre la tarea (con lo que dijo el grader).
+function gradeRow(g) {
   const vis = !!readMarks[g.key];
-  return `<div class="item${vis ? ' done' : ''}">
-    <a class="title" href="#" data-open="${esc(g.url)}">${esc(g.title)}</a>
-    <div class="sub"><span class="tag Nota">Calificación ${g.score ?? '?'}${g.points != null ? ' / ' + g.points : ''}</span><span>${esc(g.course)}</span>${g.by ? `<span>comentario de ${esc(g.by)}</span>` : ''}</div>
-    <div class="side">
-      <span class="due ${vis ? 'ok' : 'soon'}">${vis ? 'vista' : 'nueva'}</span>
-      <span>${at == null ? '' : new Date(at).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-      <a href="${esc(g.url)}" target="_blank" rel="noreferrer">Abrir en Canvas ${icon('external')}</a>
-    </div>
-  </div>`;
+  const meta = [`Nota ${g.score ?? '?'}${g.points != null ? ' / ' + g.points : ''}`, g.by].filter(Boolean).join(' · ');
+  return `<a class="fila${vis ? ' done' : ''}" href="#" data-open="${esc(g.url)}"><span class="k k-nota">${icon('nota')}</span><span class="cuerpo"><span class="t">${esc(g.title)}</span><span class="m">${esc(meta)}${fechaMovil(g.gradedAt)}</span></span><span class="lado">${fechaAncha(g.gradedAt)}</span>${CHEV}</a>`;
 }
 
-// Un mensaje de la bandeja: asunto, de quien, y abre la vista del mensaje en la extension.
-function msgRow(m, now) {
-  const at = m.at ? Date.parse(m.at) : null;
+// Un mensaje de la bandeja: asunto, de quién, y abre la vista del mensaje en la extensión.
+function msgRow(m) {
   const vis = !!readMarks[m.key];
-  return `<div class="item${vis ? ' done' : ''}">
-    <a class="title" href="#" data-msg="${esc(m.id)}">${esc(m.subject)}</a>
-    <div class="sub"><span class="tag Mensaje">Mensaje</span><span>${esc(m.from || '')}</span><span>${esc(m.course)}</span></div>
-    <div class="side">
-      <span class="due ${vis ? 'ok' : 'soon'}">${vis ? 'leído' : 'nuevo'}</span>
-      <span>${at == null ? '' : new Date(at).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-      <a href="${esc(m.url)}" target="_blank" rel="noreferrer">Abrir en Canvas ${icon('external')}</a>
-    </div>
-  </div>`;
+  return `<a class="fila${vis ? ' done' : ''}" href="#" data-msg="${esc(m.id)}"><span class="k k-mensaje">${icon('mail')}</span><span class="cuerpo"><span class="t">${esc(m.subject)}</span><span class="m">${esc(['Mensaje', m.from].filter(Boolean).join(' · '))}${fechaMovil(m.at)}</span></span><span class="lado">${fechaAncha(m.at)}</span>${CHEV}</a>`;
 }
 
-function annRow(a, now) {
-  const posted = a.posted ? Date.parse(a.posted) : null;
+function annRow(a) {
   const seen = !!readMarks[a.url];
   const extra = [a.videos ? `${a.videos} video${a.videos > 1 ? 's' : ''}` : '', a.chars ? '' : 'solo video'].filter(Boolean);
-  return `<div class="item${seen ? ' done' : ''}">
-    <a class="title" href="#" data-open="${esc(a.url)}">${esc(a.title)}</a>
-    <div class="sub"><span class="tag Anuncio">Anuncio</span><span>${esc(a.course)}</span>${extra.map((t) => `<span>${esc(t)}</span>`).join('')}</div>
-    <div class="side">
-      <span class="due ${seen ? 'ok' : posted != null && now - posted < 2 * DAY ? 'soon' : ''}">${seen ? 'visto' : 'nuevo'}</span>
-      <span>${posted == null ? '' : new Date(posted).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-      <a href="${esc(a.url)}" target="_blank" rel="noreferrer">Abrir en Canvas ${icon('external')}</a>
-    </div>
-  </div>`;
-}
-
-function section(title, list, cls = '') {
-  const body = list.length ? sortWork(list).map((it) => row(it, Date.now())).join('') : '<p class="empty">Nada pendiente.</p>';
-  return `<h2 class="${cls}">${title} <span class="n">${list.length || ''}</span></h2>${body}`;
+  return `<a class="fila${seen ? ' done' : ''}" href="#" data-open="${esc(a.url)}"><span class="k k-anuncio">${icon('anuncio')}</span><span class="cuerpo"><span class="t">${esc(a.title)}</span><span class="m">${esc(['Anuncio', ...extra].join(' · '))}${fechaMovil(a.posted)}</span></span><span class="lado">${fechaAncha(a.posted)}</span>${CHEV}</a>`;
 }
 
 // Lo hecho no "vencio": se dice que esta entregada, calificada o revisada. El rojo se queda
@@ -650,26 +490,6 @@ function doneLabel(it) {
   return 'entregada';
 }
 
-function row(it, now) {
-  const due = it.due ? Date.parse(it.due) : null;
-  const done = it.submitted || it.excused;
-  const dueCls = done ? 'ok' : due == null ? '' : due < now ? 'late' : due < now + 2 * DAY ? 'soon' : '';
-  const status = !done && it.missing ? tag('falta', 'late') : '';
-  const extra = isTramite(it.title) && it.kind !== 'Gathering' ? tag('trámite', 'tramite') : isOpcional(it.title) ? tag('opcional', 'opcional') : '';
-  const canOpen = !!(it.ref || parseItemUrl(it.url));
-  return `<div class="item${done ? ' done' : ''}">
-    ${canOpen ? `<a class="title" href="#" data-open="${esc(it.url)}">${esc(it.title)}</a>` : `<a class="title" href="${esc(it.url)}" target="_blank" rel="noreferrer">${esc(it.title)}</a>`}
-    <div class="sub"><span class="tag ${esc(it.kind)}">${esc(it.kind)}</span>${extra}<span>${esc(it.course)}</span>${it.points != null ? `<span>${it.points} pts</span>` : ''}${status}</div>
-    <div class="side">
-      <span class="due ${dueCls}">${done ? doneLabel(it) : due == null ? 'sin fecha' : relative(due, now)}</span>
-      <span>${due == null ? '' : new Date(due).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-      <a href="${esc(it.url)}" target="_blank" rel="noreferrer">Abrir en Canvas ${icon('external')}</a>
-    </div>
-  </div>`;
-}
-
-const tag = (t, cls = '') => `<span class="tag ${cls}">${t}</span>`;
-
 // Domingo a las 00:00, hora local, de la semana en la que cae `ms`. La semana del curso
 // va de domingo a sabado: termina con la entrega del sabado a las 23:59.
 function sundayOf(ms) {
@@ -677,14 +497,6 @@ function sundayOf(ms) {
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - d.getDay());
   return d.getTime();
-}
-
-// "8 – 14 sep" (el fin es exclusivo: se muestra el ultimo dia incluido).
-function range(start, end) {
-  const f = (ms, withMonth) => new Date(ms).toLocaleDateString('es', withMonth ? { day: 'numeric', month: 'short' } : { day: 'numeric' });
-  const last = end - DAY;
-  const sameMonth = new Date(start).getMonth() === new Date(last).getMonth();
-  return `${f(start, !sameMonth)} – ${f(last, true)}`;
 }
 
 function relative(due, now) {
@@ -696,23 +508,16 @@ function relative(due, now) {
   return `vence en ${d} días`;
 }
 
-// La nota de cada curso: lo que llevas y lo que hace falta para el 74 % con lo que queda.
-function renderGrades() {
-  const box = $('#grades');
-  if (!box) return;
+// La nota de cada curso, arriba de Avisos: lo que llevas y lo que hace falta para el 74 %.
+function notaDelCurso() {
   const list = courseGrades.filter((g) => !courseFilter || g.course === courseFilter);
-  if (!list.length) { box.hidden = true; return; }
-  box.hidden = false;
+  if (!list.length) return '';
   // Compacto: por curso, la nota de lo calificado, una barra del avance del curso con la
-  // marca del 74 %, y debajo los puntos y lo que falta para pasar. Todo a la vista: nada
-  // en tooltips (tardan un segundo y no se ven).
+  // marca del 74 %, y debajo cuánto del curso lleva ganado y qué falta para aprobar.
   const pts = (n) => String(Math.round((+n || 0) * 10) / 10);
-  box.innerHTML = list.map((g) => {
+  return `<div class="grades">${list.map((g) => {
     const now = g.score != null ? Math.round(g.score) : null;                 // nota de lo calificado
     const total = g.totalPossible ? Math.round(100 * g.earned / g.totalPossible) : null; // ganado sobre el curso entero
-    // Dos preguntas, dos datos: el numero grande es la nota de lo calificado; la linea de
-    // abajo, cuanto del curso lleva ganado y que falta para aprobar (los puntos calificados
-    // sobran: son el mismo dato que la nota).
     let verdict = '';
     if (g.needForPass == null) verdict = '';
     else if (g.needForPass === 0) verdict = '<span class="ok">Curso aprobado</span>';
@@ -723,11 +528,10 @@ function renderGrades() {
       <div class="track"><i class="mark" style="left:74%"></i><div class="fill ${total != null && total < 74 ? 'low' : ''}" style="width:${total || 0}%"></div></div>
       ${line ? `<div class="ms">${line}</div>` : ''}
     </div>`;
-  }).join('');
+  }).join('')}</div>`;
 }
 
 function renderCourses() {
-  renderGrades();
   const ids = new Map();
   for (const it of items) if (it.course && it.courseId) ids.set(it.course, it.courseId);
   const names = [...ids.keys()].sort();
@@ -768,7 +572,7 @@ async function open(a) {
       id = await saveExtract(data);
     }
     // En otra pestana: Que toca se queda abierto para seguir con lo siguiente.
-    window.open(`../extract/view.html?id=${encodeURIComponent(id)}`, '_blank');
+    window.open(`../extract/view.html?id=${encodeURIComponent(id)}${tab === 'avisos' ? '&desde=avisos' : ''}`, '_blank');
     a.classList.remove('busy');
     a.textContent = label;
   } catch (err) {

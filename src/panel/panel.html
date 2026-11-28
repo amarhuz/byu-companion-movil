@@ -5,15 +5,19 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="../../manifest.webmanifest" />
     <link rel="apple-touch-icon" href="../../movil/icono-180.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (prefers-color-scheme: light)" href="../../movil/arranque-claro.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="../../movil/arranque-oscuro.png" />
     <script src="../../movil/plataforma.js"></script>
     <meta charset="utf-8" />
     <title>Qué toca</title>
     <link rel="stylesheet" href="panel.css" />
   </head>
   <body>
+    <!-- En el teléfono: título grande arriba y las dos vistas como pestañas abajo (docs/16). -->
+    <h1 id="titulo" class="titulo solo-movil">Tareas</h1>
     <div class="bar">
       <div class="who">
-        <nav class="segmented tabs"><button data-tab="hoy" class="on">Hoy</button><button data-tab="todo">Todo</button></nav>
+        <nav class="segmented tabs solo-extension"><button data-tab="tareas" class="on">Tareas</button><button data-tab="avisos">Avisos <span class="insignia" hidden></span></button></nav>
         <span id="stamp" class="src"></span>
       </div>
       <div class="acts">
@@ -33,10 +37,11 @@
       </div>
     </div>
     <p id="msg" class="msg" hidden></p>
-    <div class="layout">
-      <aside id="grades" class="grades" hidden></aside>
-      <main id="out" class="list"></main>
-    </div>
+    <main id="out" class="list"></main>
+    <nav class="tabbar solo-movil" aria-label="Secciones">
+      <button data-tab="tareas" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg><span>Tareas</span></button>
+      <button data-tab="avisos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 1 6 6v5l2 3H4l2-3V9a6 6 0 0 1 6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Avisos</span><span class="insignia" hidden></span></button>
+    </nav>
     <script type="module" src="panel.js"></script>
   </body>
 </html>

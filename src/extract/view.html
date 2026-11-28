@@ -5,6 +5,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="../../manifest.webmanifest" />
     <link rel="apple-touch-icon" href="../../movil/icono-180.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (prefers-color-scheme: light)" href="../../movil/arranque-claro.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="../../movil/arranque-oscuro.png" />
     <script src="../../movil/plataforma.js"></script>
     <meta charset="utf-8" />
     <title>Tarea</title>
@@ -13,7 +15,7 @@
   <body>
     <div class="bar">
       <div class="who">
-        <a class="back" href="../panel/panel.html"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Hoy</a>
+        <a class="back" href="../panel/panel.html"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Tareas</a>
         <strong id="doc-title">Abriendo…</strong>
         <a id="doc-link" class="src" target="_blank" rel="noreferrer"></a>
       </div>
@@ -28,9 +30,9 @@
             </div>
             <hr />
             <button id="copy">Copiar el texto</button>
-            <button id="dl">Descargar .md</button>
-            <button id="pdf">Imprimir / PDF</button>
-            <button id="json">Exportar esta página (JSON)</button>
+            <button id="dl" class="solo-extension">Descargar .md</button>
+            <button id="pdf" class="solo-extension">Imprimir / PDF</button>
+            <button id="json" class="solo-extension">Exportar esta página (JSON)</button>
             <hr />
             <a href="../library/library.html">Guardado</a>
             <hr />

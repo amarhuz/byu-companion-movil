@@ -201,6 +201,18 @@ html.movil { -webkit-tap-highlight-color: transparent; }
 html.movil body { padding-bottom: env(safe-area-inset-bottom); overflow-x: clip; } /* red de seguridad: si algo se sale de ancho, se recorta en vez de correr la página entera */
 html.movil :is(button, a, summary, label, input, select, textarea) { touch-action: manipulation; }
 html.app .bar { padding-top: max(8px, env(safe-area-inset-top)); }
+/* La escala de letra de iOS (13 · 15 · 17 · 19 · 22 · 28), en un solo lugar: todas las pantallas
+   del teléfono la heredan (antes, 12-15 px de escritorio; docs/16). */
+html.movil { --fs-1: 13px; --fs-2: 15px; --fs-3: 17px; --fs-4: 19px; --fs-5: 22px; --fs-6: 28px; }
+/* Al tocar se nota (iOS): los botones se aclaran y las filas se sombrean. */
+html.movil :is(button, .btn, summary, a):active { opacity: .55; transition: none; }
+/* El menú "•••" es una hoja que sube desde abajo, sobre la página atenuada; tocar fuera la
+   cierra (plataforma.js). Lo de solo-extension (descargar .md, imprimir, JSON) no aparece. */
+html.movil .menu[open]::before { content: ""; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 90; }
+html.movil .menu[open] > .sheet { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; z-index: 91; border-radius: 16px; padding: 8px; max-height: 75vh; overflow-y: auto; }
+html.movil .menu .sheet :is(button, a) { font-size: 17px; padding: 12px 14px; border-radius: 10px; }
+html.movil .menu .sheet .segmented button { padding: 8px 14px; }
+html.movil .menu .sheet .segmented button.on { background: var(--accent); color: var(--accent-ink); }
 @media (pointer: coarse) {
   /* Safari amplía la página al tocar un campo con letra de menos de 16 px. */
   input, select, textarea { font-size: 16px !important; }

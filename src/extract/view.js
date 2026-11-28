@@ -65,6 +65,8 @@ async function resetPage() {
 
 async function init() {
   const params = new URLSearchParams(location.search);
+  // Volver a donde se vino: Avisos (un anuncio, una nota, un mensaje) o Tareas (lo demás).
+  if (params.get('desde') === 'avisos') { const back = $('.bar .back'); if (back) { back.href = '../panel/panel.html#avisos'; back.lastChild.textContent = 'Avisos'; } }
   // Un mensaje de la bandeja tiene su propia vista.
   if (params.get('msg')) { wire(); await renderMessage(params.get('msg')); return; }
   const id = params.get('id') || '';

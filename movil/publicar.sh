@@ -24,6 +24,10 @@ rsync -a --delete --exclude '.git' --exclude 'src/content/' --exclude 'src/backg
   --include 'src/***' --include 'movil/***' --exclude '*' "$FUENTE/" "$DEST/"
 cp "$FUENTE/movil/index.html" "$FUENTE/movil/manifest.webmanifest" "$DEST/"
 touch "$DEST/.nojekyll"
+# La app guardada en el teléfono (sw.js) va en la raíz, con la versión de esta publicación: al
+# cambiar, el teléfono descarta la caché vieja (docs/16).
+VERSION=$( [ "$1" = "--local" ] && date +%s || git -C "$RAIZ" rev-parse --short HEAD )
+sed "s/__VERSION__/$VERSION/" "$FUENTE/movil/sw.js" > "$DEST/sw.js"
 
 # Cada pantalla carga primero la plataforma del teléfono y se ajusta al ancho del iPhone.
 for f in $(find "$DEST/src" -name '*.html' -not -path '*/vendor/*'); do
@@ -32,7 +36,7 @@ import sys
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 if '<script src="../../movil/plataforma.js">' not in s:
-    s = s.replace('<head>', '<head>\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <meta name="apple-mobile-web-app-capable" content="yes" />\n    <link rel="manifest" href="../../manifest.webmanifest" />\n    <link rel="apple-touch-icon" href="../../movil/icono-180.png" />\n    <script src="../../movil/plataforma.js"></script>', 1)
+    s = s.replace('<head>', '<head>\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n    <meta name="apple-mobile-web-app-capable" content="yes" />\n    <link rel="manifest" href="../../manifest.webmanifest" />\n    <link rel="apple-touch-icon" href="../../movil/icono-180.png" />\n    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (prefers-color-scheme: light)" href="../../movil/arranque-claro.png" />\n    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="../../movil/arranque-oscuro.png" />\n    <script src="../../movil/plataforma.js"></script>', 1)
 open(p, 'w', encoding='utf-8').write(s)
 EOF
 done
