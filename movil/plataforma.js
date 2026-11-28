@@ -128,7 +128,11 @@
     subirTimer = setTimeout(() => m.push().catch((err) => console.warn('[BYU Companion] subir:', err?.message)), 2500);
   }
   let ultimaSync = 0;
-  async function sincronizar() {
+  // Una sola sincronización a la vez: si dos se pisaran, la que termina antes apagaría "bajando"
+  // y lo que trae la otra se tomaría por cambios propios (se volvería a subir, con sus vectores).
+  let enCurso = null;
+  const sincronizar = () => (enCurso ||= sincronizarYa().finally(() => { enCurso = null; }));
+  async function sincronizarYa() {
     ultimaSync = Date.now();
     const m = await memoriaP();
     let down = 0;
@@ -152,12 +156,17 @@
     const req = input instanceof Request ? input : null;
     const url = new URL(req ? req.url : String(input), location.href);
     const c = conexion();
-    const propio = url.origin === location.origin || /\.supabase\.co$/.test(url.hostname) || url.protocol === 'blob:' || url.protocol === 'data:';
+    // Lo propio va directo: la app, la memoria (la dirección de la conexión) y los blob/data.
+    const nube = (() => { try { return new URL(c?.url || '').origin; } catch { return ''; } })();
+    const propio = url.origin === location.origin || url.origin === nube || /\.supabase\.co$/.test(url.hostname) || url.protocol === 'blob:' || url.protocol === 'data:';
     if (propio || !c) return fetchReal(input, init);
     const method = (init.method || req?.method || 'GET').toUpperCase();
-    const headers = new Headers(init.headers || req?.headers || {});
-    headers.delete('authorization');
-    headers.set('x-memoria-token', c.token);
+    // Al puente solo van las cabeceras que usa (tipo y formato) y el código. Cualquier otra (la
+    // X-CSRF-Token de "Mark done") hacía que Safari rechazara la petición antes de enviarla: el
+    // puente no la tiene permitida y la app vive en otro dominio (github.io).
+    const pedidas = new Headers(init.headers || req?.headers || {});
+    const headers = new Headers({ 'x-memoria-token': c.token });
+    for (const k of ['content-type', 'accept']) { const v = pedidas.get(k); if (v) headers.set(k, v); }
     const r = await fetchReal(`${c.url}/functions/v1/byu-puente?u=${encodeURIComponent(url.href)}`, {
       method, headers, body: init.body ?? (req && method !== 'GET' ? await req.arrayBuffer() : undefined), signal: init.signal || req?.signal
     });
@@ -374,6 +383,8 @@
   const blobs = new Map();
   const crearURL = URL.createObjectURL.bind(URL);
   URL.createObjectURL = (obj) => { const u = crearURL(obj); if (obj instanceof Blob) blobs.set(u, obj); return u; };
+  const soltarURL = URL.revokeObjectURL.bind(URL);
+  URL.revokeObjectURL = (u) => { blobs.delete(u); soltarURL(u); };
   const descarga = (a) => a?.hasAttribute?.('download') && /^blob:/.test(a.href || '');
   const clicReal = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
