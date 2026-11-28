@@ -515,6 +515,13 @@ textarea.jg-pegar { min-height: 120px; max-height: 240px; }
   .brief dl dt { margin-top: 10px; }
   .brief dl dt:first-child { margin-top: 0; }
   .doc { padding: 20px 16px; margin: 14px 12px 64px; border-radius: var(--r-3); }
+  /* Filas de botones: bajan de línea. Tres botones en fila (Marcar como leída, Leer el
+     original, Ver el discurso) no cabían y ensanchaban toda la página: la barra y las
+     tarjetas se veían cortadas y corridas (W06 Devotional, 28-11). */
+  .brief .orig, .feedback .orig, .card .btns, .card .acts { flex-wrap: wrap; justify-content: flex-start; row-gap: 8px; }
+  .brief .orig.split > span { flex-wrap: wrap; row-gap: 8px; }
+  .card { overflow-wrap: break-word; min-width: 0; }
+  .card img, .card video, .card iframe { max-width: 100%; }
   .lib li { grid-template-columns: auto 1fr 32px; row-gap: 2px; }
   .lib li a { grid-column: 1 / -1; white-space: normal; }
   .lib li .tag { justify-self: start; }

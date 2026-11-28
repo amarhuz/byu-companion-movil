@@ -198,7 +198,7 @@ a svg.ic { margin-left: 2px; opacity: .8; }
 html:not(.movil) .solo-movil { display: none !important; }
 html.movil .solo-extension { display: none !important; }
 html.movil { -webkit-tap-highlight-color: transparent; }
-html.movil body { padding-bottom: env(safe-area-inset-bottom); }
+html.movil body { padding-bottom: env(safe-area-inset-bottom); overflow-x: clip; } /* red de seguridad: si algo se sale de ancho, se recorta en vez de correr la página entera */
 html.movil :is(button, a, summary, label, input, select, textarea) { touch-action: manipulation; }
 html.app .bar { padding-top: max(8px, env(safe-area-inset-top)); }
 @media (pointer: coarse) {
