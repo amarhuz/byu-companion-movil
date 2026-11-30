@@ -142,8 +142,8 @@ async function refresh() {
 // Lo pendiente de la semana se prepara en segundo plano (extracto, material, Destacados,
 // preguntas, version corta), de uno en uno y en el orden en que toca: abrir algo es
 // instantaneo. Despues, los anuncios recientes sin ver (sus videos transcritos y sus
-// Destacados): lo que se va a abrir igual, listo antes. Cuando termina, Hoy se redibuja una
-// vez. Mientras, arriba, por donde va.
+// Destacados): lo que se va a abrir igual, listo antes. Cuando termina, la lista se redibuja
+// una vez. Mientras, arriba, por donde va.
 // Solo la computadora prepara por adelantado (Daniel, 28-11: en el teléfono la IA se paga por
 // API; ahí se genera solo lo que abre). Lo que prepara la computadora llega por la nube.
 async function prepararSemana() {
@@ -262,7 +262,7 @@ async function render() {
 }
 
 // El orden del modulo de Canvas en cada elemento (una llamada por curso, guardada un
-// dia): Hoy y Todo se ordenan igual, como el curso lo pretende.
+// dia): dentro de cada dia, las tareas van como el curso las pone.
 async function attachOrder() {
   const courses = [...new Set(items.map((it) => it.courseId).filter(Boolean))];
   const orders = {};
@@ -307,7 +307,7 @@ async function renderTareas() {
   // En qué va cada tarea (lo hecho dentro de la extensión): se ve en la fila, sin abrirla.
   const avance = await avances(pending);
   const fila = (it) => filaTarea(it, now, avance[it.key] || 0);
-  const out = [modelNotice()];
+  const out = [modelNotice(), askGatheringDay(await getSettings())];
   if (late.length) out.push(grupo('Atrasadas', sortWork(late).map(fila), 'late'));
   const dias = new Map();
   for (const it of sortWork(dated)) { const d = dayStart(at(it)); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(it); }
@@ -322,6 +322,21 @@ async function renderTareas() {
   if (tab !== 'tareas') return;
   $('#out').innerHTML = out.join('');
   wire();
+}
+
+// Un curso con Gathering y sin día conocido: se pregunta una vez, en una línea. El día lo usa el
+// plan de cada tarea para no preguntarlo (juego.js, conocidosDe). Lo preguntaba Hoy; al quitarlo
+// (28-11), un curso nuevo se quedaba sin preguntar.
+const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function askGatheringDay(settings) {
+  const seen = new Set();
+  const out = [];
+  for (const it of items) {
+    if (it.kind !== 'Gathering' || !it.courseId || seen.has(it.courseId) || settings.gatheringDay?.[it.courseId] != null) continue;
+    seen.add(it.courseId);
+    out.push(`<p class="ask">¿Qué día es el Gathering de ${esc(shortCourse(it.course))}? <span class="chips">${[1, 2, 3, 4, 5].map((d) => `<button data-gday="${d}" data-course="${esc(it.courseId)}">${WEEKDAYS[d]}</button>`).join('')}</span></p>`);
+  }
+  return out.join('');
 }
 
 // "Hoy · sábado 28", "Mañana · domingo 29", "Martes 1"; de la semana siguiente en adelante, con mes.
@@ -347,12 +362,15 @@ function filaTarea(it, now, a) {
   const tipo = isTramite(it.title) && it.kind !== 'Gathering' ? 'Trámite' : it.kind + (isOpcional(it.title) ? ' · opcional' : '');
   const meta = [tipo];
   if (it.points) meta.push(`${it.points} pts`);
+  // "venció hace 2 días": a la derecha en la computadora; en el teléfono, en la línea de abajo
+  // (a la derecha dejaba el título en "W05 Application…").
+  const vencio = !done && due != null && due < now ? relative(due, now) : '';
   const lado = done ? `<span class="ok">${doneLabel(it)}</span>`
     : due == null ? ''
-    : due < now ? `<span class="late">${relative(due, now)}</span>`
+    : vencio ? `<span class="late solo-extension">${vencio}</span>`
     : dayStart(due) === dayStart(now) ? `<span class="soon">en ${Math.max(1, Math.round((due - now) / 36e5))} h</span>` : '';
   const attrs = canOpen ? `href="#" data-open="${esc(it.url)}"` : `href="${esc(it.url)}" target="_blank" rel="noreferrer"`;
-  return `<a class="fila${done ? ' done' : ''}" ${attrs}><span class="k k-${k}">${icon(k)}</span><span class="cuerpo"><span class="t">${esc(it.title)}</span><span class="m">${esc(meta.join(' · '))}${done ? '' : estadoDe(it, a)}</span></span><span class="lado">${lado}</span>${CHEV}</a>`;
+  return `<a class="fila${done ? ' done' : ''}" ${attrs}><span class="k k-${k}">${icon(k)}</span><span class="cuerpo"><span class="t">${esc(it.title)}</span><span class="m">${esc(meta.join(' · '))}${vencio ? `<span class="late solo-movil">· ${vencio}</span>` : ''}${done ? '' : estadoDe(it, a)}</span></span><span class="lado">${lado}</span>${CHEV}</a>`;
 }
 
 // El estado de una tarea escrita según lo hecho en la extensión (avance.js).
@@ -371,7 +389,7 @@ function shortCourse(name) {
 }
 
 // Un modelo de la nube más nuevo de la misma familia (lo mira el worker una vez al día): se
-// avisa arriba de Hoy hasta que Daniel lo usa o dice "Ahora no". Usarlo lo prueba antes.
+// avisa arriba de Tareas hasta que Daniel lo usa o dice "Ahora no". Usarlo lo prueba antes.
 let modelUpdate = null;
 function modelNotice() {
   const m = modelUpdate;
@@ -412,6 +430,11 @@ function wire() {
   $('#model-later')?.addEventListener('click', async () => { await ask('model-dismiss').catch(() => {}); modelUpdate = null; render(); });
   $('#toggle-done')?.addEventListener('click', () => { showDone = !showDone; render(); });
   $('#toggle-anns')?.addEventListener('click', () => { showOldAnns = !showOldAnns; render(); });
+  for (const b of $('#out').querySelectorAll('[data-gday]')) b.addEventListener('click', async () => {
+    const s = await getSettings();
+    await saveSettings({ gatheringDay: { ...(s.gatheringDay || {}), [b.dataset.course]: Number(b.dataset.gday) } });
+    render();
+  });
   for (const a of $('#out').querySelectorAll('[data-open]')) a.addEventListener('click', (e) => { e.preventDefault(); open(a); });
   for (const a of $('#out').querySelectorAll('[data-msg]')) a.addEventListener('click', (e) => { e.preventDefault(); window.open(`../extract/view.html?msg=${encodeURIComponent(a.dataset.msg)}&desde=avisos`, '_blank'); });
 }
@@ -553,9 +576,13 @@ async function open(a) {
   const url = a.dataset.open;
   const ref = parseItemUrl(url);
   if (!ref) { window.open(url, '_blank'); return; }
+  // "Preparando…" a la derecha de la fila, sin deshacerla (antes se cambiaba todo su texto y, al
+  // volver, la fila quedaba sin icono ni formato hasta redibujar).
   a.classList.add('busy');
-  const label = a.textContent;
-  a.textContent = 'Preparando…';
+  const lado = a.querySelector('.lado');
+  const antes = lado?.innerHTML ?? '';
+  if (lado) lado.innerHTML = '<span class="soon">Preparando…</span>';
+  const listo = () => { a.classList.remove('busy'); if (lado) lado.innerHTML = antes; };
   try {
     await nubeLista();
     // Si ya está en la biblioteca y es de hoy, se reutiliza; si no, se saca de nuevo. Un
@@ -573,11 +600,9 @@ async function open(a) {
     }
     // En otra pestana: Que toca se queda abierto para seguir con lo siguiente.
     window.open(`../extract/view.html?id=${encodeURIComponent(id)}${tab === 'avisos' ? '&desde=avisos' : ''}`, '_blank');
-    a.classList.remove('busy');
-    a.textContent = label;
+    listo();
   } catch (err) {
-    a.classList.remove('busy');
-    a.textContent = label;
+    listo();
     note('No se pudo preparar la tarea: ' + humanError(err));
   }
 }

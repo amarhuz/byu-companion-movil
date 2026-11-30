@@ -209,6 +209,9 @@ html.movil :is(button, .btn, summary, a):active { opacity: .55; transition: none
 /* El menú "•••" es una hoja que sube desde abajo, sobre la página atenuada; tocar fuera la
    cierra (plataforma.js). Lo de solo-extension (descargar .md, imprimir, JSON) no aparece. */
 html.movil .menu[open]::before { content: ""; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 90; }
+/* La barra crea su propia capa (sticky): con la hoja abierta sube por encima de las pestañas de
+   abajo, que si no tapaban la última opción y se llevaban el toque. */
+html.movil .bar:has(.menu[open]) { z-index: 100; }
 html.movil .menu[open] > .sheet { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; z-index: 91; border-radius: 16px; padding: 8px; max-height: 75vh; overflow-y: auto; }
 html.movil .menu .sheet :is(button, a) { font-size: 17px; padding: 12px 14px; border-radius: 10px; }
 html.movil .menu .sheet .segmented button { padding: 8px 14px; }

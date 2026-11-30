@@ -95,7 +95,7 @@ export async function renderShort(force = false) {
 
 // Una pagina de preparacion (repite la tarea, manda a leer otras) no merece ni tiempo ni
 // espacio: tarjeta minima y texto plegado. La marca de leida la pone Daniel, nunca sola:
-// marcarla aqui la sacaba de Hoy sin que hubiera leido lo que la pagina manda leer.
+// marcarla aqui la sacaba de la lista sin que hubiera leido lo que la pagina manda leer.
 export async function markPrep() {
   $('#out').hidden = true;
   if (!$('#prep-show')) {

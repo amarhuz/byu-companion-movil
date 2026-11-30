@@ -68,9 +68,11 @@ export function textosDe(data) {
 
 export const claveEs = (t) => { const s = String(t); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; };
 export const faltanEs = (mem, texts) => [...new Set(texts.filter((t) => mem?.[claveEs(t)] == null))];
-// Solo se recuerda lo que de verdad se tradujo (si vuelve igual, no aporta y podría ser un fallo).
-export function apuntarEs(mem, texts, out) {
-  texts.forEach((t, k) => { if (typeof out?.[k] === 'string' && out[k].trim() && out[k] !== t) mem[claveEs(t)] = out[k]; });
+// Lo que vuelve vacío es un fallo y no se recuerda. Lo que vuelve igual depende de quién tradujo:
+// el traductor de la computadora devuelve igual un nombre o una cifra (y en un fallo, vacío), así
+// que se recuerda (`igual`) y el teléfono no vuelve a pedirlo; en el teléfono, igual es su fallo.
+export function apuntarEs(mem, texts, out, { igual = false } = {}) {
+  texts.forEach((t, k) => { if (typeof out?.[k] === 'string' && out[k].trim() && (igual || out[k] !== t)) mem[claveEs(t)] = out[k]; });
   return mem;
 }
 // Con tope: una página con muchos materiales traducidos no crece sin límite (se van los más viejos).

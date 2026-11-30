@@ -24,11 +24,6 @@ rsync -a --delete --exclude '.git' --exclude 'src/content/' --exclude 'src/backg
   --include 'src/***' --include 'movil/***' --exclude '*' "$FUENTE/" "$DEST/"
 cp "$FUENTE/movil/index.html" "$FUENTE/movil/manifest.webmanifest" "$DEST/"
 touch "$DEST/.nojekyll"
-# La app guardada en el teléfono (sw.js) va en la raíz, con la versión de esta publicación: al
-# cambiar, el teléfono descarta la caché vieja (docs/16).
-VERSION=$( [ "$1" = "--local" ] && date +%s || git -C "$RAIZ" rev-parse --short HEAD )
-sed "s/__VERSION__/$VERSION/" "$FUENTE/movil/sw.js" > "$DEST/sw.js"
-
 # Cada pantalla carga primero la plataforma del teléfono y se ajusta al ancho del iPhone.
 for f in $(find "$DEST/src" -name '*.html' -not -path '*/vendor/*'); do
   python3 - "$f" <<'EOF'
@@ -40,6 +35,24 @@ if '<script src="../../movil/plataforma.js">' not in s:
 open(p, 'w', encoding='utf-8').write(s)
 EOF
 done
+
+# La app guardada en el teléfono (sw.js) va en la raíz, con la versión de esta publicación y la lista
+# de sus archivos: al cambiar, el teléfono baja la versión entera y descarta la vieja (docs/16).
+VERSION=$( [ "$1" = "--local" ] && date +%s || git -C "$RAIZ" rev-parse --short HEAD )
+python3 - "$FUENTE/movil/sw.js" "$DEST" "$VERSION" <<'EOF'
+import json, os, sys
+fuente, dest, version = sys.argv[1:4]
+archivos = ['index.html', 'manifest.webmanifest']
+for raiz in ('src', 'movil'):
+    for d, _, fs in os.walk(os.path.join(dest, raiz)):
+        rel = os.path.relpath(d, dest)
+        if rel.startswith(os.path.join('src', 'vendor')): continue  # pdf.js: se guarda al usarse
+        for f in fs:
+            if f.startswith('.') or f.endswith(('.sh', '.md')) or (rel == 'movil' and f in ('sw.js', 'index.html', 'manifest.webmanifest')): continue
+            archivos.append(os.path.join(rel, f))
+s = open(fuente, encoding='utf-8').read().replace('__VERSION__', version).replace('__PRECARGA__', json.dumps(sorted(set(archivos))))
+open(os.path.join(dest, 'sw.js'), 'w', encoding='utf-8').write(s)
+EOF
 
 [ "$1" = "--local" ] && { echo "Armado en $DEST"; exit 0; }
 

@@ -170,7 +170,7 @@ export function sinCubrir(plan, fields = []) {
 }
 
 // Lo que la extension ya sabe y el plan y el redactor no tienen que preguntar (13-10): el dia del
-// Gathering (Hoy lo guarda por curso; W03 lo preguntaba) y la instructora (Canvas, con el curso).
+// Gathering (Tareas lo pregunta una vez por curso; W03 lo preguntaba) y la instructora (Canvas, con el curso).
 const DIAS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export function conocidosDe(data, settings = {}, profes = []) {
   const curso = data?.courseId ?? String(data?.url || '').match(/\/courses\/(\d+)/)?.[1];

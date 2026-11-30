@@ -750,7 +750,7 @@ async function prepararTraduccion(data) {
   try {
     for (let i = 0; i < falta.length; i += 40) {
       const parte = falta.slice(i, i + 40);
-      apuntarEs(mem, parte, await ask('translate-many', { texts: parte, from: 'en', target: 'es' }));
+      apuntarEs(mem, parte, await ask('translate-many', { texts: parte, from: 'en', target: 'es' }), { igual: true });
     }
   } catch (err) { console.warn('[BYU Companion] traducir de antemano:', err?.message); }
   data.esMem = recortarEs(mem);

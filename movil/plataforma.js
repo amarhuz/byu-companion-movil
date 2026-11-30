@@ -77,7 +77,7 @@
       return conPuente({ ...q, ...got });
     },
     // Como Chrome: solo se avisa de lo que de verdad cambió (guardar lo mismo no es un cambio).
-    // Si no, un oyente que vuelve a guardar al enterarse entra en bucle y Hoy se redibuja de más.
+    // Si no, un oyente que vuelve a guardar al enterarse entra en bucle y la lista se redibuja de más.
     async set(items) {
       const antes = await getKeys(Object.keys(items));
       await tx('readwrite', (st) => { for (const [k, v] of Object.entries(items)) st.put(structuredClone(v), k); });
@@ -455,11 +455,26 @@
     });
   }
 
+  // ---------- Cambiar de pantalla (y estrenar la versión nueva, si espera) ----------
+  // La versión nueva de la app (sw.js) se estrena justo antes de cambiar de pantalla: la pantalla
+  // que se va era entera de la vieja y la que llega es entera de la nueva.
+  let registro = null;
+  const estrenar = () => {
+    const w = registro?.waiting;
+    if (!w || !navigator.serviceWorker.controller) return Promise.resolve();
+    return new Promise((ok) => {
+      navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true });
+      setTimeout(ok, 1500);
+      w.postMessage('estrenar');
+    });
+  };
+  const ir = (p) => { estrenar().then(() => { location.href = p; }); };
+
   // ---------- Abrir pantallas: en la misma app ----------
   // En la extensión cada tarea se abre en otra pestaña. En el iPhone eso falla: Safari bloquea
   // la ventana nueva cuando se abre tras preparar la tarea (pasó el 27-11: "Preparando…" y nada),
   // y la app de la pantalla de inicio abriría la pantalla fuera, sin la conexión ni lo guardado.
-  // Aquí las pantallas propias se abren en la misma app (cada una trae su "‹ Hoy"); lo de fuera
+  // Aquí las pantallas propias se abren en la misma app (cada una trae su "‹ Tareas"); lo de fuera
   // (Canvas, el correo) sigue abriéndose en Safari.
   const propia = (href) => {
     try { const u = new URL(href, location.href); return u.origin === location.origin && /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; }
@@ -467,7 +482,7 @@
   const abrirReal = window.open.bind(window);
   window.open = (url, target, ...resto) => {
     const p = propia(url);
-    if (p) { location.href = p; return window; }
+    if (p) { ir(p); return window; }
     return abrirReal(url, target, ...resto);
   };
   document.addEventListener('click', (e) => {
@@ -476,8 +491,20 @@
     const p = propia(a.getAttribute('href') || '');
     if (!p) return;
     e.preventDefault();
-    location.href = p;
+    ir(p);
   }, true);
+  // Los enlaces de siempre (la vuelta a Tareas, Guardado, Opciones): si hay versión nueva esperando,
+  // se estrena al pasar por ellos. Sin versión nueva, el enlace va solo, como siempre.
+  document.addEventListener('click', (e) => {
+    if (!registro?.waiting || e.defaultPrevented) return;
+    const a = e.composedPath().find((n) => n.tagName === 'A');
+    const href = a?.getAttribute('href') || '';
+    if (!a || a.target || a.hasAttribute('download') || !href || href.startsWith('#')) return;
+    const p = propia(href);
+    if (!p) return;
+    e.preventDefault();
+    ir(p);
+  });
 
   // El menú "•••" es una hoja sobre la página atenuada (tokens.css): tocar fuera la cierra.
   document.addEventListener('click', (e) => {
@@ -486,10 +513,11 @@
   }, true);
 
   // La app guardada en el teléfono (sw.js, en la raíz publicada): abre al instante y sin red.
-  // Al abrir se mira si hay versión nueva publicada; si la hay, la siguiente pantalla ya la usa.
+  // Al abrir se mira si hay versión nueva publicada; si la hay, se baja entera por detrás y se
+  // estrena al cambiar de pantalla (ir), nunca a mitad de una.
   if ('serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) {
     navigator.serviceWorker.register(RAIZ + 'sw.js', { scope: RAIZ, updateViaCache: 'none' })
-      .then((reg) => reg.update().catch(() => {}))
+      .then((reg) => { registro = reg; return reg.update().catch(() => {}); })
       .catch((err) => console.warn('[BYU Companion] app sin guardar:', err?.message));
   }
 

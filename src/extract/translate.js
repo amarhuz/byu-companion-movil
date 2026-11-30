@@ -78,7 +78,7 @@ export async function batched(texts) {
   for (let i = 0; i < falta.length; i += SIZE) {
     if (falta.length > SIZE) note(`Traduciendo… ${Math.min(i + SIZE, falta.length)} de ${falta.length}`);
     const parte = falta.slice(i, i + SIZE);
-    apuntarEs(mem, parte, await ask('translate-many', { texts: parte, from: 'en', target: 'es' }));
+    apuntarEs(mem, parte, await ask('translate-many', { texts: parte, from: 'en', target: 'es' }), { igual: !globalThis.BYU_MOVIL });
   }
   if (falta.length && S.data?.id) {
     S.data.esMem = recortarEs(mem);

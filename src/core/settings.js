@@ -15,8 +15,8 @@ export const DEFAULT_SETTINGS = {
   // La clave publica (publishable) no es secreta: lo que protege los datos es el token.
   supabase: { url: 'https://bnwffwqyslxrfvxvtjwl.supabase.co', key: 'sb_publishable_x-XkGWnn2eQ2SSxTv_SfEA_R-BkSQrH', token: '' },
   backgroundCheck: true,
-  // Dia de la semana del Gathering por curso (0 = domingo … 6 = sabado). Hoy lo pregunta
-  // una vez por curso nuevo; hasta entonces asume miercoles.
+  // Dia de la semana del Gathering por curso (0 = domingo … 6 = sabado). Tareas lo pregunta
+  // una vez por curso nuevo; lo usa el plan de cada tarea para no preguntarlo (juego.js).
   gatheringDay: {},
   // Nombre completo para el campo "Name" de las plantillas; se pregunta una vez.
   studentName: ''

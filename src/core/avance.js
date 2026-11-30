@@ -1,6 +1,6 @@
-// Cuánto de una tarea ya está hecho dentro de la extensión, como fracción 0..1. Sirve para
-// que Hoy descuente lo avanzado (una tarea a medio redactar pesa menos que una sin tocar)
-// y para que "sesión 2 de 2" sea de verdad la segunda sesión.
+// Cuánto de una tarea ya está hecho dentro de la extensión, como fracción 0..1. Sirve para el
+// estado de cada tarea en la lista ("En progreso · 40 %", "Lista para subir"; antes, para que
+// Hoy descontara lo avanzado: Hoy se quitó el 28-11).
 //
 // Reparto del esfuerzo de una tarea escrita: entender 10 %, responder las preguntas 60 %,
 // campos del entregable revisados 10 %, traducido 10 %, descargado 10 %.

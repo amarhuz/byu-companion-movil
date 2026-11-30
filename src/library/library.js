@@ -58,7 +58,7 @@ async function seed() {
 function render() {
   $('#count').textContent = items.length ? `${items.length} guardadas` : '';
   const list = query ? items.filter((e) => (e.title + ' ' + e.course + ' ' + (e.kind || '')).toLowerCase().includes(query)) : items;
-  if (!list.length) { $('#out').innerHTML = `<p class="empty">${items.length ? 'Nada coincide con la búsqueda.' : 'Todavía no hay nada guardado. Se guarda solo lo que abres desde Hoy; cualquier otra página, con el menú del botón derecho → Guardar esta página.'}</p>`; return; }
+  if (!list.length) { $('#out').innerHTML = `<p class="empty">${items.length ? 'Nada coincide con la búsqueda.' : 'Todavía no hay nada guardado. Se guarda solo lo que abres desde Tareas; cualquier otra página, con el menú del botón derecho → Guardar esta página.'}</p>`; return; }
   const byCourse = new Map();
   for (const it of list) { const c = it.course || 'Otras páginas'; if (!byCourse.has(c)) byCourse.set(c, []); byCourse.get(c).push(it); }
   const now = Date.now();
