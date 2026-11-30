@@ -72,7 +72,7 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
   const reads = list.filter((m) => m.kind !== 'plantilla' && m.kind !== 'ejemplo' && m.kind !== 'archivo' && !(inKids.has(normUrl(m.url)) && !m.children?.length && !m.choice));
   // La lectura elegida, la primera.
   reads.sort((a, b) => (b.choice ? 1 : 0) - (a.choice ? 1 : 0));
-  const saveBtn = (m) => { const id = saved.get(normUrl(m.url)); return id ? `<a class="btn saved" href="view.html?id=${encodeURIComponent(id)}" target="_blank" rel="noreferrer">✓ En la memoria</a>` : `<button data-save="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title)}">+ Guardar</button>`; };
+  const saveBtn = (m) => { const id = saved.get(normUrl(m.url)); return id ? `<a class="btn saved" href="view.html?id=${encodeURIComponent(id)}&desde=${encodeURIComponent(S.data.id)}" target="_blank" rel="noreferrer">✓ En la memoria</a>` : `<button data-save="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title)}">+ Guardar</button>`; };
   const fileRow = (m, i) => `<li>
     <div class="row"><span class="tag ${m.kind}">${KIND_ES[m.kind] || m.kind}</span>${m.kind === 'adjunto' ? `<b class="ttl">${escapeHtml(m.title)}</b>` : `<a href="${escapeHtml(m.download || m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>`}${m.size ? `<span class="tag">${(m.size / 1024).toFixed(0)} KB</span>` : ''}${m.error ? '<span class="tag">no se pudo leer</span>' : ''}${m.text ? `<button data-show="${i}">Ver</button>` : ''}${m.kind === 'adjunto' ? `<button class="drop" data-remove="${escapeHtml(m.url)}" aria-label="Quitar el archivo">${icon('close')}</button>` : ''}</div>
     ${m.text ? `<div class="body" data-body="${i}" hidden></div>` : ''}</li>`;

@@ -384,7 +384,10 @@
   // (Guardar en Archivos, o Canvas Student para entregarlo). La app nunca entrega por él.
   // Compartir exige un toque reciente; si el archivo tardó en armarse, se pide un toque más.
   async function compartir(blob, nombre) {
-    const file = new File([blob], nombre, { type: blob.type || 'application/octet-stream' });
+    let file = new File([blob], nombre, { type: blob.type || 'application/octet-stream' });
+    // Una página exportada (.json, .md) es texto: si iOS no deja compartir su tipo, va como texto
+    // con su nombre (AirDrop o Archivos la guardan igual, 30-11).
+    if (!navigator.canShare?.({ files: [file] }) && /json|markdown/.test(file.type)) file = new File([blob], nombre, { type: 'text/plain' });
     if (!navigator.canShare?.({ files: [file] })) return false;
     const enviar = () => navigator.share({ files: [file] }).catch((err) => { if (err?.name !== 'AbortError') throw err; });
     try { await enviar(); }

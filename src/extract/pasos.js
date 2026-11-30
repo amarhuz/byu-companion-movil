@@ -89,6 +89,7 @@ export function quitarPasos() {
 }
 
 export function irPaso(n) {
+  esperando = 0; ocupado = false; // ir a otro paso a mano: ya no se salta solo al llegar el entregable
   paso = n;
   apuntar('paso', n);
   pintar();
@@ -114,6 +115,10 @@ function pintar() {
   llego(); // primero: puede cambiar de paso, y lo que se mide abajo tiene que ser lo que ya se ve
   dato('paso', String(paso));
   for (const a of document.querySelectorAll('#steps [data-paso]')) marca(a, 'visto', +a.dataset.paso === paso);
+  // Responder: las preguntas, siempre a la vista. Con entregable la computadora las pliega en una
+  // línea, y aquí esa línea no se ve: en una tarea de Excel ya creada, Responder salía vacío.
+  const fold = paso === 2 && $('#outline .qfold');
+  if (fold && !fold.open) fold.open = true;
   const juego = paso === 2 ? cartas() : null;
   dato('juego', juego ? '' : null);
   dato('primera', juego && juego.k === 0 ? '' : null);
@@ -146,8 +151,6 @@ function llego() {
 // El juego: una tarjeta por pantalla. Las demás se esconden (clase .actual en la que se ve).
 function cartas() {
   if (S.data.preguntas?.modo !== 'juego') return null;
-  const fold = $('#outline .qfold');
-  if (fold && !fold.open) fold.open = true; // con entregable, la computadora pliega lo elegido
   const cs = [...document.querySelectorAll('#jg > .jg-card')];
   if (!cs.length) return null;
   carta = Math.min(Math.max(0, carta), cs.length - 1);
@@ -205,7 +208,10 @@ function espejo(orig) {
 const volver = () => ({ texto: 'Volver a Tareas', fn: () => $('.bar .back')?.click() });
 
 function accion(juego) {
-  if (paso === 1) return { main: { texto: empezo() ? 'Seguir respondiendo' : 'Empezar a responder', fn: () => irPaso(2) } };
+  if (paso === 1) {
+    if (S.data.campos?.es || S.data.archivo) return { main: { texto: 'Ir al entregable', fn: () => irPaso(3) } };
+    return { main: { texto: empezo() ? 'Seguir respondiendo' : 'Empezar a responder', fn: () => irPaso(2) } };
+  }
   if (paso === 2) {
     const atras = juego && juego.k > 0 ? { texto: 'Anterior', fn: () => otraCarta(-1) } : null;
     if (juego && juego.k < juego.n - 1) return { main: { texto: 'Siguiente', fn: () => otraCarta(1) }, sec: atras };
@@ -227,7 +233,11 @@ function accion(juego) {
       return { main: { texto: S.data.grading ? 'Ver la nota' : 'Estimar la nota', fn: () => { irPaso(4); const g = $('#grade-go'); if (!S.data.grading && g && !g.disabled) g.click(); } } };
     }
     const orig = post.querySelector('button.primary, a.btn.primary');
-    return { main: orig ? espejo(orig) : volver() };
+    if (!orig) return { main: volver() };
+    // Si no pudo (huecos "[falta: …]" sin completar, un error), el aviso sale al pie del entregable,
+    // lejos de la vista: se lleva allí, al primer hueco o al aviso.
+    const e = espejo(orig);
+    return { main: { ...e, fn: () => { e.fn(); const st = $('#cam-st, #arc-st'); if (st?.textContent.trim() && !orig.disabled) ($('#outline .field.falta') || st).scrollIntoView({ block: 'center' }); } } };
   }
   // Nota
   if ($('#rubric').hidden) return { main: volver() };

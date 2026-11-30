@@ -691,6 +691,20 @@ export async function docxFillFields(arrayBuffer, values, known = null) {
     // mismo azul (asi lo entrega el ejemplo del instructor).
   };
   const oneLine = (s) => String(s).replace(/\s*\n+\s*/g, ' ').trim();
+  // Dentro de un párrafo, un salto simple es un salto de línea de Word: la despedida y el nombre
+  // de un correo, una dirección. Antes se volvía un espacio y el W06 Email quedó con "Sincerely,
+  // Daniel Alejandro Molina Lopez" en una sola línea (30-11). Los párrafos siguen separados por
+  // una línea en blanco.
+  const setRunLines = (r, text) => {
+    const lineas = String(text).split('\n').map((l) => l.trim());
+    setRunText(r, lineas[0]);
+    for (const br of [...r.getElementsByTagNameNS('*', 'br')]) br.remove();
+    for (const l of lineas.slice(1)) {
+      r.appendChild(doc.createElementNS(W, 'w:br'));
+      const t = doc.createElementNS(W, 'w:t'); t.setAttribute('xml:space', 'preserve'); t.textContent = l;
+      r.appendChild(t);
+    }
+  };
   for (const f of fields) {
     const v = values[f.id];
     if (f.molde || v == null || v === '') continue;
@@ -724,7 +738,7 @@ export async function docxFillFields(arrayBuffer, values, known = null) {
     if (f.type === 'block') {
       const blocks = String(v).split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
       if (!blocks.length) continue;
-      setRunText(f.runs[0], blocks[0].replace(/\n/g, ' '));
+      setRunLines(f.runs[0], blocks[0]);
       for (const r of f.runs.slice(1)) r.remove();
       let anchor = f.node;
       for (const b of blocks.slice(1)) {
@@ -736,7 +750,7 @@ export async function docxFillFields(arrayBuffer, values, known = null) {
         const np = f.node.cloneNode(true);
         // Solo el run de respuesta, para no repetir etiquetas.
         for (const r of runsOf(np)) if (r !== runsOf(np)[runsOf(np).length - 1]) r.remove();
-        setRunText(runsOf(np)[0], b.replace(/\n/g, ' '));
+        setRunLines(runsOf(np)[0], b);
         anchor.parentNode.insertBefore(np, anchor.nextSibling);
         anchor = np;
       }

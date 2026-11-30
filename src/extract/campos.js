@@ -14,6 +14,7 @@ import { docxEssay, docxFields, docxFillFields, docxFormat, docxToMarkdown, pick
 import { aplicarDados, aplicarPegados, componer, conocidosDe, faltaPegar, traducirIds } from '../core/juego.js';
 import { humanError } from '../core/errores.js';
 import { updateExtract } from '../core/library.js';
+import { esHash } from '../core/avance.js';
 import { aiCalls, askAi } from '../core/messaging.js';
 import { parseJson } from '../core/prompts.js';
 import { getSettings, heavyProvider, saveSettings } from '../core/settings.js';
@@ -68,7 +69,6 @@ export async function templateBytes(tpl, say = () => {}) {
   return buf;
 }
 
-const esHash = (c) => JSON.stringify([c?.campos || {}, c?.tablas || {}]);
 export function enFresh() { const c = S.data.campos; return !!(c?.en && c.enOf === esHash(c.es)); }
 export function deliveryFresh() { if (S.data.archivo) return true; const c = S.data.campos; return !!(S.data.delivery && c?.en && S.data.delivery.sig === esHash(c.en) && enFresh()); }
 
