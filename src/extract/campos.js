@@ -23,6 +23,7 @@ import { addFollowUps, answersForFill, autosize, flushAnswers } from './responde
 import { renderRubric } from './grading.js';
 import { $, S, busy, escapeHtml, hint, idle, markHint, mdToHtml, note } from './shared.js';
 import { icon } from '../ui/icons.js';
+import { renderEntrega } from './entrega.js';
 
 const templateCache = new Map();
 const bytesCache = new Map();
@@ -283,7 +284,6 @@ export async function translateCampos(all = false) {
     await buildDoc(say);
     await updateExtract(S.data.id, { campos: c, delivery: S.data.delivery });
     idle(btn);
-    S.showPreview = true;
     renderCampos();
     renderRubric();
   } catch (err) {
@@ -343,7 +343,7 @@ async function buildDoc(say = () => {}) {
 
 export async function downloadDoc() {
   if (S.data.archivo) return downloadXlsx();
-  const btn = $('#cam-dl'); const st = $('#cam-st');
+  const btn = $('#cam-dl'); const st = $('#ent-st') || $('#cam-st');
   const say = (t) => busy(btn, t);
   try {
     let bytes = bytesCache.get(S.data.id);
@@ -412,8 +412,9 @@ function paintStatus() {
   const b = $('#cam-tr'); const s = $('#cam-en');
   if (!b) return;
   const fresh = enFresh();
-  b.textContent = fresh ? 'Traducir de nuevo' : S.data.campos.en ? 'Traducir (hay cambios)' : 'Traducir';
+  b.textContent = fresh ? 'Traducir de nuevo' : S.data.campos.en ? 'Traducir los cambios' : 'Traducir al inglés';
   b.classList.toggle('primary', !fresh);
+  b.classList.toggle('ghost', fresh);
   if (s) s.hidden = !fresh;
 }
 
@@ -463,34 +464,33 @@ export function camposHtml() {
       const head = f.groups?.length ? `<tr>${f.groups.map((g) => `<th colspan="${Math.max(1, Math.round(cols / f.groups.length))}">${escapeHtml(g)}</th>`).join('')}</tr>` : '';
       const sub = f.colNames?.length ? `<tr>${f.colNames.slice(0, cols).map((n) => `<th>${escapeHtml(n)}</th>`).join('')}</tr>` : '';
       const body = (data.length ? data : [Array(cols).fill('')]).map((r) => `<tr>${Array.from({ length: cols }, (_, j) => `<td contenteditable="true">${escapeHtml(r[j] || '')}</td>`).join('')}</tr>`).join('');
-      return `<div class="field" data-f="${f.id}"><div class="flab">${escapeHtml(f.label)}${editBtn(f)}<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button></div>${docDe(f, c)}<div class="tblwrap"><table data-tbl="${f.id}"><thead>${head}${sub}</thead><tbody>${body}</tbody></table></div><p class="btns"><button class="ghost tiny" data-addrow="${f.id}">+ fila</button></p></div>`;
+      return `<div class="field" data-f="${f.id}"><div class="flab"><span class="ftxt">${escapeHtml(f.label)}</span>${editBtn(f)}<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button></div>${docDe(f, c)}<div class="tblwrap"><table data-tbl="${f.id}"><thead>${head}${sub}</thead><tbody>${body}</tbody></table></div><p class="btns"><button class="ghost tiny" data-addrow="${f.id}">+ fila</button></p></div>`;
     }
     const v = c.es.campos[f.id] || '';
-    if (f.type === 'choice') { const sel = valorCampo(f, v); return `<div class="field" data-f="${f.id}"><div class="flab">${escapeHtml(f.label)}${editBtn(f)}</div>${docDe(f, c)}<select data-field="${f.id}" class="choice">${['', ...(f.options || [])].map((o) => `<option${o === sel ? ' selected' : ''} value="${escapeHtml(o).replace(/"/g, '&quot;')}">${escapeHtml(o || '—')}</option>`).join('')}</select></div>`; }
+    if (f.type === 'choice') { const sel = valorCampo(f, v); return `<div class="field" data-f="${f.id}"><div class="flab"><span class="ftxt">${escapeHtml(f.label)}</span>${editBtn(f)}</div>${docDe(f, c)}<select data-field="${f.id}" class="choice">${['', ...(f.options || [])].map((o) => `<option${o === sel ? ' selected' : ''} value="${escapeHtml(o).replace(/"/g, '&quot;')}">${escapeHtml(o || '—')}</option>`).join('')}</select></div>`; }
     const falta = /\[falta:/i.test(v);
     const redo = f.type === 'pegar' ? '' : `<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button>`;
-    return `<div class="field${falta ? ' falta' : ''}" data-f="${f.id}"><div class="flab">${escapeHtml(f.label)}${editBtn(f)}${redo}</div>${docDe(f, c)}<textarea data-field="${f.id}" class="${f.type}"${f.molde ? ' placeholder="Vacío: esta línea se quita del Word."' : ''}>${escapeHtml(v)}</textarea></div>`;
+    // Una casilla de la plantilla ("___ Good. I really helped…" con una X): en el teléfono se lee
+    // como casilla marcada o no, sin la línea de "—" debajo (30-11).
+    const marca = /^\s*_{2,}/.test(f.label) && /^\s*[xX✓]?\s*$/.test(v);
+    const label = marca ? f.label.replace(/^\s*_+\s*/, '') : f.label;
+    return `<div class="field${falta ? ' falta' : ''}${marca ? ' marca' + (v.trim() ? ' marcada' : '') : ''}" data-f="${f.id}"><div class="flab"><span class="ftxt">${escapeHtml(label)}</span>${editBtn(f)}${redo}</div>${docDe(f, c)}<textarea data-field="${f.id}" class="${f.type}"${f.molde ? ' placeholder="Vacío: esta línea se quita del Word."' : ''}>${escapeHtml(v)}</textarea></div>`;
   }).join('');
   // El chat: instrucciones al asistente sobre los campos; puede preguntar y aplica cambios.
   const chat = (c.chat || []).slice(-8).map((m) => `<p class="${m.role}">${escapeHtml(m.text)}</p>`).join('');
   const chatBox = `<div class="chat"><div class="log" id="cam-log">${chat}</div><div class="ask"><textarea id="cam-msg" placeholder="Dile algo sobre el entregable: qué cambiar, qué no entendió…"></textarea><button id="cam-send">Enviar</button><button id="cam-undo" title="Deshacer el último cambio del asistente" ${c.undo?.length ? '' : 'disabled'}>Deshacer</button></div><span class="hint" id="cam-chat-st"></span></div>`;
   const fresh = enFresh();
   const when = S.data.delivery ? new Date(S.data.delivery.at).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }) : '';
-  // Un solo boton principal que dice el siguiente paso: Traducir y armar → Descargar →
-  // Subir en Canvas. Ver y Traducir de nuevo, secundarios. El estado se deduce, no se lee.
-  const usable = deliversWord();
-  const dlLabel = usable ? 'Descargar .docx' : 'Copiar el texto';
+  // Aquí se revisa y se traduce; descargar y subir van después de la nota, en Entregar (entrega.js).
+  // Traducir también arma el Word (lo que se calificará y se bajará): eso no hace falta decirlo.
   const primary = !fresh
-    ? `<button class="primary" id="cam-tr">${c.en ? 'Traducir los cambios y armar el Word' : usable ? 'Traducir y armar el Word' : 'Traducir'}</button>`
-    : S.data.filled ? `<a class="btn primary" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Subir en Canvas ${icon('external')}</a><button id="cam-dl">${dlLabel} otra vez</button>`
-    : `<button class="primary" id="cam-dl">${dlLabel}</button>`;
-  const secondary = fresh ? `<button id="cam-prev">${S.showPreview ? 'Ocultar' : 'Ver cómo queda'}</button><button class="ghost" id="cam-tr">Traducir de nuevo</button>` : '';
-  const enRow = `<p class="btns enrow">${primary}${secondary}<span class="hint" id="cam-st">${fresh && !S.data.filled ? 'Listo en inglés · ' + escapeHtml(when) : ''}</span></p>`;
-  const preview = fresh && S.showPreview && S.data.delivery ? `<div class="preview doc">${mdToHtml(S.data.delivery.doc.replace(/^→ /gm, '\u2003'))}</div>` : '';
+    ? `<button class="primary" id="cam-tr">${c.en ? 'Traducir los cambios' : 'Traducir al inglés'}</button>`
+    : '<button class="ghost" id="cam-tr">Traducir de nuevo</button>';
+  const enRow = `<p class="btns enrow">${primary}<span class="hint" id="cam-st">${fresh ? 'Listo en inglés · ' + escapeHtml(when) : ''}</span></p>`;
   // En el teléfono, el idioma en que se lee (solo cuando ya hay inglés).
   const lang = c.en ? langDoc() : 'es';
   const clang = c.en ? `<div class="segmented clang" role="group" aria-label="Idioma del entregable"><button data-clang="es" class="${lang === 'es' ? 'on' : ''}">Español</button><button data-clang="en" class="${lang === 'en' ? 'on' : ''}">Inglés · se entrega</button></div>` : '';
-  return `<div class="post campos" data-lang="${lang}"><h3>Entregable</h3>${clang}${hint('campos', 'Revisa y corrige en español. Lo que falte está marcado "[falta: …]"; el botón junto a cada campo lo vuelve a escribir y abajo puedes darle instrucciones.')}${rows}${chatBox}${enRow}${preview}</div>`;
+  return `<div class="post campos" data-lang="${lang}"><h3>Entregable</h3>${clang}${hint('campos', 'Revisa y corrige en español. Lo que falte está marcado "[falta: …]"; el botón junto a cada campo lo vuelve a escribir y abajo puedes darle instrucciones.')}${rows}${chatBox}${enRow}</div>`;
 }
 
 export function wireCampos() {
@@ -503,6 +503,8 @@ export function wireCampos() {
     try { sessionStorage.setItem('clang:' + S.data.id, b.dataset.clang); } catch { /* sin almacén */ }
   });
   for (const b of document.querySelectorAll('[data-edit]')) b.addEventListener('click', () => { if (Date.now() - cerradoAl < 500) return; editarCampo(b.closest('.field')); });
+  // Tocar el texto también lo abre (el botón «Editar» queda para quien lo busque).
+  for (const d of document.querySelectorAll('.campos .field > .fdoc')) d.addEventListener('click', (e) => { if (e.target.closest('a') || Date.now() - cerradoAl < 500) return; editarCampo(d.closest('.field')); });
   // El "Listo" del teclado del iPhone también cierra el campo (el nuestro puede quedar arriba, fuera
   // de la vista, en un campo largo). Pasar a otra celda de la misma tabla no lo cierra.
   for (const el of document.querySelectorAll('.campos .field > textarea, .campos .field > select, .campos .field > .tblwrap td')) el.addEventListener('blur', () => {
@@ -510,8 +512,6 @@ export function wireCampos() {
     setTimeout(() => { if (field.isConnected && field.classList.contains('editando') && !field.contains(document.activeElement)) { cerradoAl = Date.now(); editarCampo(field); } }, 250);
   });
   $('#cam-tr')?.addEventListener('click', () => { markHint('campos'); translateCampos(enFresh()); });
-  $('#cam-dl')?.addEventListener('click', downloadDoc);
-  $('#cam-prev')?.addEventListener('click', () => { S.showPreview = !S.showPreview; renderCampos(); });
   // Las cajas crecen con su texto: se ve todo sin abrirlas una por una.
   for (const sel of document.querySelectorAll('select[data-field]')) sel.addEventListener('change', scheduleSave);
   for (const ta of document.querySelectorAll('textarea[data-field]')) { const min = ta.classList.contains('inline') ? 38 : 64; autosize(ta, min); ta.addEventListener('input', () => { autosize(ta, min); ta.closest('.field')?.classList.toggle('falta', /\[falta:/i.test(ta.value)); scheduleSave(); }); }
@@ -607,6 +607,7 @@ export function renderCampos() {
   if (box) box.outerHTML = camposHtml();
   else $('#outline')?.insertAdjacentHTML('beforeend', camposHtml());
   wireCampos();
+  renderEntrega();
 }
 
 // Nombre del estudiante para el campo "Name": se guarda una vez en Opciones.

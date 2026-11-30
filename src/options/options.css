@@ -25,6 +25,7 @@ h2 .saved[hidden] { display: none; }
 .setting .lab small { display: block; color: var(--soft); font-size: var(--fs-1); line-height: 1.4; margin-top: 2px; }
 .setting > input[type="text"], .setting > input[type="url"], .setting > input[type="password"], .setting > select, .setting .inline > input { width: 100%; font-size: var(--fs-2); padding: 7px 10px; }
 .setting .inline { display: flex; gap: 8px; align-items: center; }
+.setting .inline[hidden] { display: none; }
 .setting .inline:not(:has(input)) { justify-content: flex-end; }
 .setting .inline input { flex: 1; min-width: 0; }
 .setting .modules { display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }

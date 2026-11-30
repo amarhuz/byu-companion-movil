@@ -13,8 +13,6 @@
     <link rel="stylesheet" href="panel.css" />
   </head>
   <body>
-    <!-- En el teléfono: título grande arriba y las dos vistas como pestañas abajo (docs/16). -->
-    <h1 id="titulo" class="titulo solo-movil">Tareas</h1>
     <div class="bar">
       <div class="who">
         <nav class="segmented tabs solo-extension"><button data-tab="tareas" class="on">Tareas</button><button data-tab="avisos">Avisos <span class="insignia" hidden></span></button></nav>
@@ -22,7 +20,6 @@
       </div>
       <div class="acts">
         <div id="courses" class="chips"></div>
-        <input id="q" type="search" placeholder="Buscar en lo guardado" autocomplete="off" />
         <details class="menu" id="menu">
           <summary class="icon-btn" aria-label="Más"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></summary>
           <div class="sheet">
@@ -30,12 +27,14 @@
             <hr />
             <div id="menu-links" class="group"></div>
             <hr />
-            <a href="../library/library.html">Guardado</a>
-            <a href="#" id="open-options">Opciones…</a>
+            <a href="../library/library.html">Guardado y búsqueda</a>
+            <a href="#" id="open-options">Opciones</a>
           </div>
         </details>
       </div>
     </div>
+    <!-- En el teléfono: "•••" arriba a la derecha, el título grande debajo y las dos vistas como pestañas abajo (docs/16). -->
+    <h1 id="titulo" class="titulo solo-movil">Tareas</h1>
     <p id="msg" class="msg" hidden></p>
     <main id="out" class="list"></main>
     <nav class="tabbar solo-movil" aria-label="Secciones">

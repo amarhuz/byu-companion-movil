@@ -16,8 +16,6 @@
     <header>
       <a class="back solo-movil" href="../panel/panel.html"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Tareas</a>
       <h1>Opciones</h1>
-      <p class="sub solo-extension">Cada cambio se guarda solo. Nada sale de este Chrome salvo lo que pides a la nube.</p>
-      <p class="sub solo-movil">Cada cambio se guarda solo. Lo que haces aquí y en la computadora es lo mismo, sincronizado.</p>
     </header>
 
     <main>
@@ -36,26 +34,22 @@
         <h2>Este teléfono</h2>
         <div class="setting">
           <div class="lab">Llave de Canvas<small id="tel-llave">…</small></div>
-          <span class="inline"><button id="tel-renovar" type="button">Renovar ahora</button></span>
+          <span class="inline" id="tel-renovar-box" hidden><button id="tel-renovar" type="button">Renovar ahora</button></span>
         </div>
         <div class="setting">
-          <div class="lab">Inteligencia artificial<small id="tel-ia">…</small></div>
-        </div>
-        <div class="setting">
-          <div class="lab">Desconectar<small>Solo este teléfono: lo guardado en la nube y en la computadora no se toca.</small></div>
+          <div class="lab">Desconectar este teléfono</div>
           <span class="inline"><button id="tel-salir" type="button" class="ghost">Desconectar</button></span>
         </div>
       </section>
 
       <section id="idioma" class="card solo-extension">
         <h2>Ayuda de idioma <span class="saved" hidden>Guardado</span></h2>
-        <p class="help">Lo que aparece dentro de las páginas de BYU al activarla con ⌘E.</p>
         <div class="setting">
           <div class="lab">Encendida</div>
           <label class="switch"><input id="enabled" type="checkbox" /><span></span></label>
         </div>
         <div class="setting">
-          <div class="lab">Módulos<small>Leer: tarjeta al seleccionar texto · Escribir: corrección al escribir · Video: subtítulos.</small></div>
+          <div class="lab">Módulos</div>
           <div class="modules">
             <label><input type="checkbox" data-module="read" /> Leer</label>
             <label><input type="checkbox" data-module="write" /> Escribir</label>
@@ -67,7 +61,6 @@
 
       <section id="sitios" class="card solo-extension">
         <h2>Dónde trabaja <span class="saved" hidden>Guardado</span></h2>
-        <p class="help">⌘E la activa en byupathway (también en su portal académico), Canvas y Zoom, y en los sitios que añadas. En cualquier otro, no hace nada.</p>
         <p id="site-pending" class="hint" hidden>Añadir <b id="site-pending-name"></b> a BYU. <button id="btn-site-pending" class="ghost">Permitir</button></p>
         <ul id="site-list" class="site-list"></ul>
         <p id="site-hint" class="hint" hidden>Para añadir uno: clic derecho en esa página › Añadir este sitio a BYU (o solo esa página).</p>
@@ -75,7 +68,7 @@
 
       <section id="movil" class="card solo-extension">
         <h2>Tu plataforma en el teléfono</h2>
-        <p class="help">En el iPhone, abre <b>amarhuz.github.io/byu-companion-movil</b> en Safari › Compartir › Añadir a pantalla de inicio. La primera vez te pide un código: cópialo aquí y pégalo allí (se pasa solo entre tus dispositivos Apple).</p>
+        <p class="help">La app pide este código la primera vez: <b>amarhuz.github.io/byu-companion-movil</b>.</p>
         <p class="row"><button id="btn-movil" type="button" class="primary">Copiar código de conexión</button><span id="movil-msg" class="msg"></span></p>
       </section>
 
@@ -85,14 +78,13 @@
         <section id="perfil" class="card">
           <h2>Perfil <span class="saved" hidden>Guardado</span></h2>
           <div class="setting">
-            <div class="lab">Nombre completo<small>Como va en las entregas y en el nombre de los archivos. Se lee de Canvas la primera vez.</small></div>
+            <div class="lab">Nombre completo<small>Como va en las entregas.</small></div>
             <input id="student-name" type="text" placeholder="Nombre Apellido" autocomplete="name" />
           </div>
         </section>
 
         <section id="servicios" class="card solo-extension">
           <h2>Servicios y claves <span class="saved" hidden>Guardado</span></h2>
-          <p class="help">Las claves viven solo en este Chrome: no salen en la exportación ni suben a la memoria en la nube.</p>
 
           <h3>Canvas</h3>
           <div class="setting">
@@ -101,7 +93,6 @@
           </div>
 
           <h3>Nube</h3>
-          <p class="help">El modelo que redacta, califica, resume y transcribe videos. Cualquier proveedor compatible con OpenAI. Al cambiar algo se comprueba que responde (Estado).</p>
           <div class="setting">
             <div class="lab">URL base</div>
             <input id="cloud-baseUrl" type="url" placeholder="https://api.openai.com/v1" />
@@ -115,12 +106,11 @@
             <span class="inline"><input id="cloud-apiKey" type="password" autocomplete="off" placeholder="sk-…" /><button type="button" class="ghost" id="cloud-show">Mostrar</button></span>
           </div>
           <div class="setting">
-            <div class="lab">Modelo para subtítulos de video<small>Transcribe videos sin subtítulos (necesita marcas de tiempo).</small></div>
+            <div class="lab">Modelo para subtítulos de video</div>
             <input id="cloud-transcribe" type="text" placeholder="whisper-1" />
           </div>
 
           <h3>Memoria en la nube</h3>
-          <p class="help">Tu proyecto de Supabase: lo guardado se sube solo al cambiar y se baja en cualquier otro equipo.</p>
           <div class="setting">
             <div class="lab">URL del proyecto</div>
             <input id="sb-url" type="url" placeholder="https://xxxx.supabase.co" />
@@ -150,7 +140,6 @@
 
         <section id="modelos" class="card solo-extension">
           <h2>Modelos locales</h2>
-          <p class="help">Traducción y detección de idioma corren en tu Mac, gratis. La primera vez hay que descargarlos (el modelo de IA local ocupa varios GB).</p>
           <table class="status">
             <tr><td>Traductor inglés → español</td><td><span class="badge" data-status="translator">…</span></td><td><progress data-progress="translator" max="1" value="0" hidden></progress></td></tr>
             <tr><td>Traductor español → inglés</td><td><span class="badge" data-status="translatorBack">…</span></td><td><progress data-progress="translatorBack" max="1" value="0" hidden></progress></td></tr>
@@ -161,12 +150,6 @@
             <button id="btn-download" type="button" class="primary">Preparar modelos locales</button>
             <span id="download-msg" class="msg"></span>
           </div>
-        </section>
-
-        <section id="metricas-card" class="card">
-          <h2>Tiempo por tarea</h2>
-          <p class="help">De abrir la tarea a descargar el entregable, y cuántas llamadas al modelo costó.</p>
-          <table id="metricas" class="status"><tbody></tbody></table>
         </section>
       </details>
     </main>

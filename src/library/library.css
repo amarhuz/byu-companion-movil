@@ -43,3 +43,30 @@ ul.sem .src { font-size: var(--fs-2); color: var(--soft); text-align: right; whi
   li .tag { justify-self: start; }
   li .del { width: 32px; height: 32px; justify-self: end; }
 }
+
+/* Teléfono (30-11, pulido): como Tareas. El título grande y el buscador arriba (el buscador vive
+   aquí desde que salió de Tareas), y cada curso como una lista agrupada de iOS: toda la fila abre,
+   tipo y fecha en gris debajo del título. Quitar uno de lo guardado, desde la computadora. */
+html.movil .bar { position: static; display: block; padding: 4px 16px 0; background: var(--bg); border: 0; }
+html.movil .bar .who { display: block; }
+html.movil .bar .who strong { display: block; font-size: 2rem; line-height: 1.12; font-weight: 700; margin: 10px 0 12px; }
+html.movil #count { display: none; }
+html.movil .acts { display: flex; gap: 8px; width: 100%; }
+html.movil .acts input { flex: 1; min-width: 0; height: 40px; border-radius: 10px; background: var(--fill); border: 0; padding: 0 12px; font-size: 1rem; }
+html.movil #q-sem { height: 40px; border-radius: 10px; white-space: nowrap; }
+html.movil .list { padding: 0 16px; margin-top: 18px; }
+html.movil details.course { background: none; border: 0; margin-bottom: 22px; }
+html.movil details.course summary { padding: 0 0 7px 16px; font-size: 0.765rem; letter-spacing: .02em; flex-wrap: nowrap; }
+html.movil details.course summary .n, html.movil details.course summary .year { display: none; }
+html.movil .body { background: var(--surface); border-radius: 12px; padding: 0 0 4px 16px; }
+html.movil h4 { margin: 0; padding: 14px 16px 2px 0; font-size: 0.765rem; }
+html.movil li, html.movil ul.sem li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 10px 16px 10px 0; }
+html.movil li > a { flex: 1 0 100%; color: var(--ink); font-size: 1rem; white-space: normal; line-height: 1.3; }
+html.movil li > a::after { content: ""; position: absolute; inset: 0; } /* toda la fila abre */
+html.movil li > a:hover { text-decoration: none; }
+html.movil li:active { background: var(--fill); }
+html.movil li .tag { background: none; padding: 0; font-size: 0.765rem; color: var(--soft); justify-self: auto; }
+html.movil li .day { font-size: 0.765rem; color: var(--soft); text-align: left; }
+html.movil li .day:not(:empty)::before { content: "· "; }
+html.movil li .del, html.movil ul.sem .src { display: none; }
+html.movil ul.sem { background: var(--surface); border-radius: 12px; padding-left: 16px; }

@@ -259,6 +259,29 @@
 /* Rubrica como en Canvas: criterio, niveles en fila, nivel elegido resaltado. */
 .rubric .crit { padding: 12px 0; border-top: 1px solid var(--line-2); }
 .rubric .crit:first-of-type { border-top: 0; padding-top: 4px; }
+/* La nota arriba (30-11): la cifra grande y qué falta; los criterios, una línea cada uno, con sus
+   niveles al tocarlos. */
+.rubric .resumen { margin: 2px 0 14px; }
+.rubric .resumen .cifra { margin: 0; font-size: var(--fs-3); color: var(--soft); }
+.rubric .resumen .cifra strong { font-size: 2.1rem; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; color: var(--ink); margin-right: 2px; }
+.rubric .resumen.full .cifra strong { color: var(--ok); }
+.rubric .resumen.part .cifra strong { color: var(--amber); }
+.rubric .resumen .que { margin: 4px 0 0; font-size: var(--fs-3); line-height: 1.45; }
+.rubric .resumen.full .que { color: var(--ok); font-weight: 600; }
+.rubric .resumen.vieja .que { color: var(--soft); }
+.rubric .resumen + .fix, .rubric .fixlog + .fix { margin: 0 0 14px; }
+.rubric .crits { border-top: 1px solid var(--line-2); }
+.rubric details.crit > summary { list-style: none; cursor: pointer; }
+.rubric details.crit > summary::-webkit-details-marker { display: none; }
+.rubric details.crit .ct::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 2px 8px; border-right: 1.5px solid var(--soft); border-bottom: 1.5px solid var(--soft); transform: rotate(-45deg); transition: transform .15s; }
+.rubric details.crit[open] .ct::after { transform: rotate(45deg); margin-bottom: 4px; }
+.rubric details.crit.full .ct { font-weight: 500; }
+.rubric details.crit > .cd { margin-top: 8px; }
+/* Entregar: después de la nota (entrega.js). */
+.entrega .btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 0; }
+.entrega > .hint { margin: 0 0 4px; font-size: var(--fs-2); color: var(--soft); }
+.entrega .preview { margin: 12px 0 0; padding: 14px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-2); }
+.entrega .preview p { white-space: pre-wrap; }
 .rubric .ch { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .rubric .ct { font-weight: 600; }
 .rubric .score { font-size: var(--fs-2); color: var(--soft); white-space: nowrap; }
@@ -546,9 +569,9 @@ textarea.jg-pegar { min-height: 120px; max-height: 240px; }
 html.movil body.pasos { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 
 /* Qué se ve en cada paso */
-html.movil body.pasos[data-paso="1"] :is(#outline, #rubric),
-html.movil body.pasos[data-paso="2"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric),
-html.movil body.pasos[data-paso="3"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric),
+html.movil body.pasos[data-paso="1"] :is(#outline, #rubric, #entrega),
+html.movil body.pasos[data-paso="2"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric, #entrega),
+html.movil body.pasos[data-paso="3"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric, #entrega),
 html.movil body.pasos[data-paso="4"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #outline) { display: none !important; }
 html.movil body.pasos[data-paso="2"] #outline > .post,
 html.movil body.pasos[data-paso="3"] #outline > :not(.post) { display: none !important; }
@@ -573,7 +596,7 @@ html.movil body.pasos:has(:is(textarea, select, input:not([type="checkbox"], [ty
 html.movil body.pasos :is(textarea, [contenteditable="true"]) { scroll-margin: 90px 0 120px; }
 /* El botón que está abajo no se repite en la pantalla; los demás de la pantalla, sin destacar */
 html.movil body.pasos .en-barra { display: none !important; }
-html.movil body.pasos :is(#outline, #rubric) :is(button.primary, .btn.primary) { background: var(--accent-bg); border-color: transparent; color: var(--accent); } /* azul sobre azul claro: 4,8:1 (sobre gris, 3,8) */
+html.movil body.pasos :is(#outline, #rubric, #entrega) :is(button.primary, .btn.primary) { background: var(--accent-bg); border-color: transparent; color: var(--accent); } /* azul sobre azul claro: 4,8:1 (sobre gris, 3,8) */
 
 /* Responder y Entregable: una sola capa (sin tarjeta dentro de tarjeta) */
 html.movil body.pasos #outline { background: none; border: 0; box-shadow: none; padding: 0; margin-top: 14px; }
@@ -640,9 +663,20 @@ html.movil .campos .clang button { font-size: 0.882rem; padding: 7px 14px; }
 html.movil .campos .field { margin: 0; padding: 14px 0; border-top: 1px solid var(--line-2); }
 html.movil .campos .field.falta { box-shadow: inset 3px 0 var(--warn); padding-left: 12px; }
 html.movil .campos .flab { align-items: flex-start; font-size: 0.882rem; line-height: 1.35; }
-html.movil .campos .f-edit { display: inline-flex; align-items: center; margin-left: auto; flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--fill); color: var(--accent); font-size: 0.882rem; font-weight: 600; }
-html.movil .campos .flab .f-edit + .redo { margin-left: 6px; }
-html.movil .campos .flab .redo { flex: none; min-height: 32px; min-width: 36px; display: grid; place-items: center; }
+/* «Editar», discreto (antes una pastilla y el ↻ al lado en cada campo: 30-11); tocar el texto también
+   abre el campo. «Rehacer» (↻) sale solo con el campo abierto. */
+html.movil .campos .flab .ftxt { flex: 1; min-width: 0; }
+html.movil .campos .f-edit { display: inline-flex; align-items: center; flex: none; min-height: 32px; margin: -6px -4px 0 0; padding: 0 4px; border: 0; background: none; color: var(--accent); font-size: 0.882rem; font-weight: 500; }
+html.movil .campos .field.editando .f-edit { font-weight: 600; }
+html.movil .campos .field:not(.editando) .flab .redo { display: none; }
+html.movil .campos .flab .f-edit + .redo { margin-left: 8px; }
+html.movil .campos .flab .redo { flex: none; min-height: 32px; min-width: 36px; margin-top: -6px; display: grid; place-items: center; }
+/* Casillas de la plantilla: la marca delante del texto, sin la línea de "—". */
+html.movil .campos .field.marca:not(.editando) > .fdoc { display: none; }
+html.movil .campos .field.marca .ftxt { color: var(--ink); font-size: 1rem; }
+html.movil .campos .field.marca .ftxt::before { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 10px -3px 0; border: 1.5px solid var(--soft); border-radius: 50%; box-sizing: border-box; }
+html.movil .campos .field.marca.marcada .ftxt::before { content: "✓"; border-color: var(--accent-btn); background: var(--accent-btn); color: #fff; font-size: 12px; line-height: 15px; text-align: center; font-weight: 700; }
+html.movil .campos .field.marca:not(.marcada) .ftxt { color: var(--soft); }
 html.movil .campos .fdoc { display: block; margin: 8px 0 0; font-size: 1rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 html.movil .campos .fdoc p { margin: 0 0 10px; }
 html.movil .campos .fdoc p:last-child { margin-bottom: 0; }
@@ -657,7 +691,7 @@ html.movil .campos .field.editando > .fdoc { display: none; }
 html.movil .campos .field.editando > :is(textarea, select, .tblwrap) { margin-top: 8px; }
 html.movil .campos[data-lang="en"] .field.editando::after { content: "Se corrige en español; después, «Traducir los cambios»."; display: block; margin-top: 6px; font-size: 0.765rem; color: var(--soft); }
 /* La vista "Ver cómo queda" sobra: la vista en inglés ya es lo que se entrega. */
-html.movil .campos :is(#cam-prev, .preview) { display: none; }
+html.movil :is(.campos, .entrega) :is(#cam-prev, #ent-prev, .preview) { display: none; }
 html.movil .campos .fdoc th { border: 1px solid var(--line); padding: 5px 8px; background: var(--fill); text-align: left; font-weight: 600; }
 
 /* ---------- El lector (teléfono, docs/16 Fase 3; lector.js) ----------

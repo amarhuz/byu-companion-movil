@@ -10,13 +10,19 @@ import { lessonMaterials } from '../core/preparar.js';
 import { $, OUTLINE_KINDS, S, busy, escapeHtml, flash, idle, inline, note, openDone, render, slug } from './shared.js';
 import { currentMarkdown, translateAll } from './translate.js';
 import { icon } from '../ui/icons.js';
+import { renderEntrega } from './entrega.js';
 
 // ---------- Rúbrica como lista de comprobación ----------
 
 // La rubrica se ensena como la usa el grader: cada criterio con sus niveles en fila. Tras
 // calificar, el nivel elegido queda resaltado y, solo si no es el maximo, una nota de
 // que falta. Sin casillas manuales: la nota la pone la calificacion.
+// Tras la nota va Entregar (entrega.js): se repinta con ella, porque cambia con lo mismo.
 export async function renderRubric() {
+  try { await pintarRubrica(); } finally { renderEntrega(); }
+}
+
+async function pintarRubrica() {
   const box = $('#rubric');
   const rub = S.data.rubric || [];
   if (!rub.length) { box.hidden = true; return; }
@@ -29,7 +35,9 @@ export async function renderRubric() {
   // Se califica el entregable traducido y al dia; si cambio el espanol, hay que traducir.
   const ready = deliveryFresh();
   const why = !ready ? (S.data.delivery ? 'Cambiaste texto: vuelve a traducir el entregable para calificarlo.' : S.data.preguntas?.modo === 'archivo' ? 'Cuando crees el archivo, aquí se califica.' : 'Cuando traduzcas el entregable, aquí se califica.') : '';
-  const gradeBtn = canGrade ? `<button class="${g ? 'act' : 'primary'}" id="grade-go" ${ready ? '' : 'disabled'}>${g ? 'Estimar de nuevo' : 'Estimar la nota'}</button>` : '';
+  // Corregido y traducido después de estimarla: la nota es de la versión de antes.
+  const vieja = !!g && ready && (g.at || 0) < (S.data.archivo?.at || S.data.delivery?.at || 0);
+  const gradeBtn = canGrade ? `<button class="${g && !vieja ? 'act' : 'primary'}" id="grade-go" ${ready ? '' : 'disabled'}>${g ? 'Estimar de nuevo' : 'Estimar la nota'}</button>` : '';
   // Si la rubrica se abrio "para verla", se puede volver a plegar.
   const hideBtn = canGrade && !g && renderRubric.peek ? '<button class="ghost" id="rub-hide">Ocultar la rúbrica</button>' : '';
   // Hasta que Daniel califica, la rubrica queda plegada: el boton y un vistazo opcional.
@@ -39,30 +47,35 @@ export async function renderRubric() {
     $('#rub-peek').addEventListener('click', () => { renderRubric.peek = true; renderRubric(); });
     return;
   }
+  // Cada criterio, una línea: el nombre y sus puntos; si no llega al máximo, debajo lo que falta.
+  // Sus niveles, al tocarlo (antes estaban todos abiertos y la nota quedaba al fondo: 30-11).
+  // Viendo la rúbrica sin calificar, abiertos.
   const rows = rub.map((r, i) => {
     const es = S.data.rubricEs[i] || {};
     const gr = rowOfGrade(i);
     const levels = r.niveles || [];
     const chosen = gr ? levels.findIndex((n) => +n.puntos === +gr.got) : -1;
     const cells = levels.map((n, k) => `<div class="lvl ${k === chosen ? (+n.puntos >= +r.puntos ? 'hit full' : 'hit') : ''}"><div class="lh"><b>${k === chosen ? '✓ ' : ''}${escapeHtml(n.nombre || '')}</b><span>${escapeHtml(n.puntos)} pts</span></div><p>${escapeHtml(es.niveles?.[k] || n.texto)}</p></div>`).join('');
-    const note = gr && gr.got < gr.max && gr.comment ? `<p class="note">${escapeHtml(gr.comment)}</p>` : '';
-    const score = gr ? `<span class="score ${gr.got >= gr.max ? 'full' : 'part'}">${gr.got} / ${gr.max}</span>` : `<span class="score">${escapeHtml(r.puntos)} pts</span>`;
-    return `<div class="crit"><div class="ch"><span class="ct">${escapeHtml(es.criterio || r.criterio)}</span>${score}</div>${es.detalle ? `<p class="cd">${escapeHtml(es.detalle)}</p>` : ''}${cells ? `<div class="lvls">${cells}</div>` : ''}${note}</div>`;
+    const part = gr && gr.got < gr.max;
+    const note = part && gr.comment ? `<p class="note">${escapeHtml(gr.comment)}</p>` : '';
+    const score = gr ? `<span class="score ${part ? 'part' : 'full'}">${gr.got} / ${gr.max}</span>` : `<span class="score">${escapeHtml(r.puntos)} pts</span>`;
+    const detalle = es.detalle?.trim() ? `<p class="cd">${escapeHtml(es.detalle)}</p>` : '';
+    return `<details class="crit${gr ? (part ? ' part' : ' full') : ''}"${g ? '' : ' open'}><summary><div class="ch"><span class="ct">${gr && !part ? '✓ ' : ''}${escapeHtml(es.criterio || r.criterio)}</span>${score}</div>${note}</summary>${detalle}${cells ? `<div class="lvls">${cells}</div>` : ''}</details>`;
   }).join('');
   // Es una estimacion de la extension, no la nota: "Estimación" lo dice (el parentesis que lo
   // explicaba sobraba, 25-09), y cuando llega la real se comparan (renderFeedback). Con todo al
   // maximo, el comentario ("Nada: está completo.") repetiria lo que dice la linea de abajo.
   const full = g && g.total.got >= g.total.max;
-  const total = g ? `<p class="total">Estimación: <strong>${g.total.got} de ${g.total.max}</strong>${g.total.comment && !full ? `<br><span class="hint">${escapeHtml(g.total.comment)}</span>` : ''}</p>` : '';
+  // La nota, arriba (Daniel, 30-11: había que bajar hasta el fondo para verla): la cifra grande y,
+  // si falta algo, qué falta en una línea. Debajo, el botón de corregir; los criterios, después.
+  const total = g ? `<div class="resumen ${vieja ? 'vieja' : full ? 'full' : 'part'}"><p class="cifra"><strong>${g.total.got}</strong> de ${g.total.max}</p><p class="que">${vieja ? 'Es de la versión anterior: estímala de nuevo.' : full ? 'Todo al máximo.' : escapeHtml(g.total.comment || 'Algún criterio no llega al máximo.')}</p></div>` : '';
   const short = g && g.rows.some((r) => r.got < r.max);
   // Un archivo de Excel no se corrige por campos: se vuelve a crear desde Responder.
   const canFix = !S.data.archivo;
-  // Descargar y subir viven solo en el Entregable, justo encima (25-09: aquí se repetían los
-  // mismos dos botones, en el Word y en el Excel). Con todo al máximo, esta tarjeta solo lo dice,
-  // en tres palabras: el siguiente paso ya lo marca el botón azul del Entregable.
-  const nextStep = 'Todo al máximo.';
+  // Descargar y subir van después, en Entregar (entrega.js).
   const log = S.data.fixLog && (!g || S.data.fixLog.at > (g.at || 0)) ? `<div class="fixlog"><b>Corregido:</b><ul>${S.data.fixLog.items.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : '';
-  box.innerHTML = `<h2>Cómo te califican ${gradeBtn}${hideBtn}</h2><p class="wait" id="grade-st" hidden></p>${why ? `<p class="wait">${why}</p>` : ''}${rows}${total}${log}${short && canGrade && canFix ? fixHtml() : ''}${short && canGrade && !canFix ? '<p class="fix">Si algo no llega al máximo, ajusta tu respuesta en Responder y pulsa «Crear el archivo de nuevo».</p>' : ''}${g && !short && canGrade ? `<p class="fix ok">${nextStep}</p>` : ''}`;
+  const arreglo = short && canGrade && !vieja ? (canFix ? fixHtml() : '<p class="fix">Para subirla, ajusta tu respuesta en Responder y pulsa «Crear el archivo de nuevo».</p>') : '';
+  box.innerHTML = `<h2>${g ? 'Nota estimada' : 'Cómo te califican'} ${gradeBtn}${hideBtn}</h2><p class="wait" id="grade-st" hidden></p>${why ? `<p class="wait">${why}</p>` : ''}${total}${log}${arreglo}<div class="crits">${rows}</div>`;
   $('#grade-go')?.addEventListener('click', grade);
   $('#rub-hide')?.addEventListener('click', () => { renderRubric.peek = false; renderRubric(); });
   $('#fix-go')?.addEventListener('click', () => fix());
@@ -163,7 +176,7 @@ export function fixHtml() {
   if (f.questions?.length) {
     return `<div class="fix"><p>Para corregir necesito saber:</p><ul>${f.questions.map((q) => `<li>${inline(q)}</li>`).join('')}</ul><textarea id="fix-answers" placeholder="Contesta aquí, en español, como te salga.">${escapeHtml(f.answers || '')}</textarea><p><button class="primary" id="fix-send">Enviar y corregir</button></p></div>`;
   }
-  return `<p class="fix"><button class="primary" id="fix-go">Corregir lo que falta</button> <span class="hint">Reescribe las partes que no llegan al máximo, con tus ideas, en la forma que pide la rúbrica.</span></p><p class="wait" id="fix-st" hidden></p>`;
+  return `<p class="fix"><button class="primary" id="fix-go">Corregir lo que falta</button></p><p class="wait" id="fix-st" hidden></p>`;
 }
 
 export async function fix(answers = '') {

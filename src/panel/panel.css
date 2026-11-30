@@ -32,7 +32,7 @@
 .fila .k svg { width: 17px; height: 17px; stroke-width: 2; }
 .k-tarea { background: #0a84ff; } .k-lectura { background: #30b0c7; } .k-devocional { background: #af52de; }
 .k-cuestionario { background: #ff9500; } .k-gathering { background: #5856d6; } .k-discusion { background: #34c759; }
-.k-evento, .k-anuncio { background: #8e8e93; } .k-nota { background: #e0a100; } .k-mensaje, .k-mail { background: #0a84ff; }
+.k-evento, .k-anuncio { background: #8e8e93; } .k-tramite { background: #a2845e; } .k-nota { background: #e0a100; } .k-mensaje, .k-mail { background: #0a84ff; }
 .fila .cuerpo { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fila .t { font-size: var(--fs-3); font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .fila .m { font-size: var(--fs-2); color: var(--soft); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -81,14 +81,14 @@
 .grade .ms .bad { color: var(--warn); font-weight: 600; }
 
 /* ---------- Teléfono (docs/16-auditoria-ux-movil.md) ---------- */
-.titulo { font-size: 2rem; line-height: 1.12; font-weight: 700; letter-spacing: .005em; margin: 10px 16px 2px; }
+.titulo { font-size: 2rem; line-height: 1.12; font-weight: 700; letter-spacing: .005em; margin: 0 16px 2px; }
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: 1fr 1fr; padding: 6px 24px env(safe-area-inset-bottom); background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--line-2); }
 .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; height: 50px; background: none; border: 0; border-radius: 0; color: var(--soft); font-size: 10.5px; font-weight: 500; padding: 4px 0 0; }
 .tabbar button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar button.on { color: var(--accent); }
 .tabbar .insignia { position: absolute; top: 0; left: 50%; margin-left: 6px; }
 html.movil body { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
-html.movil .bar { background: var(--bg); border-bottom: 0; padding: 6px 16px 4px; }
+html.movil .bar { background: var(--bg); border-bottom: 0; padding: 4px 8px 0 16px; justify-content: flex-end; min-height: 44px; } /* solo "•••", arriba a la derecha; el título grande va debajo */
 html.movil .bar .who:has(#stamp:empty) { display: none; }
 html.movil .list { padding: 0 16px; margin-top: 0; }
 html.movil .grupo { margin-top: 20px; }

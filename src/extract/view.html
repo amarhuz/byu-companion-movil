@@ -23,12 +23,15 @@
         <details class="menu" id="menu">
           <summary class="icon-btn" aria-label="Más"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></summary>
           <div class="sheet">
-            <span class="sub">Texto original</span>
-            <div class="segmented lang" role="group" aria-label="Idioma">
-              <button data-lang="en" class="on">Inglés</button>
-              <button data-lang="es">Español</button>
+            <div id="menu-lang">
+              <span class="sub">Texto original</span>
+              <div class="segmented lang" role="group" aria-label="Idioma">
+                <button data-lang="en" class="on">Inglés</button>
+                <button data-lang="es">Español</button>
+              </div>
+              <hr />
             </div>
-            <hr />
+            <a id="open-canvas" target="_blank" rel="noreferrer" hidden>Abrir en Canvas</a>
             <button id="copy">Copiar el texto</button>
             <button id="dl" class="solo-extension">Descargar .md</button>
             <button id="pdf" class="solo-extension">Imprimir / PDF</button>
@@ -51,6 +54,7 @@
     <section id="mock" class="card mock" hidden></section>
     <section id="outline" class="card outline" hidden></section>
     <section id="rubric" class="card rubric" hidden></section>
+    <section id="entrega" class="card entrega" hidden></section>
     <details id="docfold" class="fold" hidden><summary><span>Enunciado original</span><span class="segmented lang-fold" role="group" aria-label="Idioma del enunciado"><button data-lang="es">Español</button><button data-lang="en">Inglés</button></span></summary></details>
     <main id="out" class="doc"></main>
     <script type="module" src="view.js"></script>

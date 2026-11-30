@@ -18,7 +18,7 @@ init().catch((err) => note(err?.message || String(err)));
 
 async function init() {
   items = await listExtracts();
-  $('#q').addEventListener('input', () => { query = $('#q').value.trim().toLowerCase(); render(); });
+  $('#q').addEventListener('input', () => { query = fold($('#q').value.trim()); render(); });
   // Buscar por significado: la nube vectoriza la pregunta y Supabase devuelve lo mas parecido.
   $('#q-sem').addEventListener('click', semanticSearch);
   $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') semanticSearch(); });
@@ -57,7 +57,9 @@ async function seed() {
 
 function render() {
   $('#count').textContent = items.length ? `${items.length} guardadas` : '';
-  const list = query ? items.filter((e) => (e.title + ' ' + e.course + ' ' + (e.kind || '')).toLowerCase().includes(query)) : items;
+  // Por título (y curso y tipo), sin acentos ni mayúsculas, con todas las palabras en cualquier orden.
+  const words = query.split(/\s+/).filter(Boolean);
+  const list = query ? items.filter((e) => { const t = fold(e.title + ' ' + e.course + ' ' + (e.kind || '')); return words.every((w) => t.includes(w)); }) : items;
   if (!list.length) { $('#out').innerHTML = `<p class="empty">${items.length ? 'Nada coincide con la búsqueda.' : 'Todavía no hay nada guardado. Se guarda solo lo que abres desde Tareas; cualquier otra página, con el menú del botón derecho → Guardar esta página.'}</p>`; return; }
   const byCourse = new Map();
   for (const it of list) { const c = it.course || 'Otras páginas'; if (!byCourse.has(c)) byCourse.set(c, []); byCourse.get(c).push(it); }
@@ -116,6 +118,7 @@ function weekRange(dueMs) {
   return ` <small>· ${f(sun, sun.getMonth() !== sat.getMonth())} – ${f(sat, true)}</small>`;
 }
 
+const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function note(t) { const el = $('#msg'); el.textContent = t || ''; el.hidden = !t; }
 

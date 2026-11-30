@@ -445,9 +445,10 @@
     if (!sec) return;
     const e = await estado(true);
     const dias = diasLlave(e);
-    const llave = !e ? 'no responde' : !e.canvas ? 'falta' : dias <= 0 ? 'caducó' : `vence en ${dias} día${dias === 1 ? '' : 's'} (se renueva sola a los 20)`;
+    const llave = !e ? 'no responde' : !e.canvas ? 'falta' : dias <= 0 ? 'caducó' : `se renueva sola · vence en ${dias} día${dias === 1 ? '' : 's'}`;
     sec.querySelector('#tel-llave').textContent = llave;
-    sec.querySelector('#tel-ia').textContent = !e ? 'no responde' : e.ia ? 'lista' : 'falta la clave en Supabase';
+    // "Renovar ahora", solo si hace falta (se renueva sola a los 20 días: 30-11, pulido).
+    sec.querySelector('#tel-renovar-box').hidden = !!(e && e.canvas && dias > 7);
     sec.querySelector('#tel-renovar').addEventListener('click', () => renovarLlave());
     sec.querySelector('#tel-salir').addEventListener('click', (ev) => {
       const b = ev.currentTarget;

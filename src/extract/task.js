@@ -117,10 +117,16 @@ export function dueLine() {
   if (!due) return '';
   // La fecha viene formateada en español; la clase de urgencia sale del dato crudo si existe.
   // Lo ya entregado no "vencio": se dice entregada o calificada, en verde.
+  // Corta (30-11): "Vence mié 2 dic, 18:59 · en 2 días"; vencida, "Venció hace 2 días · Canvas la
+  // acepta hasta el sáb 12 dic" (la fecha exacta ya no importa); hecha, "Entregada · 8 de 8 pts".
   const raw = S.data.due ? Date.parse(S.data.due) : NaN;
-  if (S.todoStatus?.done) return `<p class="due ok">Entrega: ${escapeHtml(due)} · ${S.todoStatus.label}${S.todoStatus.score != null && S.data.points ? ` · ${S.todoStatus.score} de ${S.data.points} pts` : S.todoStatus.pendiente ? ' · falta que la califiquen' : ''}</p>`;
-  const cls = isNaN(raw) ? '' : raw < Date.now() ? 'late' : raw < Date.now() + 2 * 864e5 ? 'soon' : '';
-  return `<p class="due ${cls}">Entrega: ${escapeHtml(due)}${isNaN(raw) ? '' : ' · ' + escapeHtml(relative(raw)) + escapeHtml(lateNote(raw))}</p>`;
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  if (S.todoStatus?.done) return `<p class="due ok">${cap(S.todoStatus.label)}${S.todoStatus.score != null && S.data.points ? ` · ${S.todoStatus.score} de ${S.data.points} pts` : S.todoStatus.pendiente ? ' · falta que la califiquen' : ''}</p>`;
+  if (isNaN(raw)) return `<p class="due">Entrega: ${escapeHtml(due)}</p>`;
+  const cls = raw < Date.now() ? 'late' : raw < Date.now() + 2 * 864e5 ? 'soon' : '';
+  const cuando = new Date(raw).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const texto = raw < Date.now() ? cap(relative(raw)) + lateNote(raw) : `Vence ${cuando} · ${relative(raw).replace(/^vence /, '')}`;
+  return `<p class="due ${cls}">${escapeHtml(texto)}</p>`;
 }
 
 // Vencida sin entregar: lo que importa es hasta cuando la acepta Canvas (su fecha de cierre).
@@ -129,7 +135,7 @@ function lateNote(raw) {
   if (raw >= Date.now() || S.todoStatus?.lockAt === undefined) return '';
   if (closedNow()) return ' · Canvas ya no la acepta';
   if (!S.todoStatus.lockAt) return ' · Canvas aún la acepta';
-  return ' · Canvas la acepta hasta el ' + new Date(S.todoStatus.lockAt).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
+  return ' · Canvas la acepta hasta el ' + new Date(S.todoStatus.lockAt).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** Vencida, sin entregar y con la fecha de cierre pasada: ya no se puede entregar. */
@@ -250,7 +256,9 @@ export function renderSteps() {
   const built = !!(S.data.campos || S.data.archivo);
   // Calificado: los cuatro pasos hechos (5 = ninguno pendiente).
   const cur = graded ? 5 : delivered ? 4 : built ? 3 : (q.length || S.data.preguntas) ? 2 : 1;
-  const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], ['Entregable', '#outline', built], ['Nota', '#rubric', !!S.data.grading]];
+  // Sin rúbrica, el último paso es solo entregar.
+  const ultimo = (S.data.rubric || []).length ? ['Nota', '#rubric', !!S.data.grading] : ['Entregar', '#entrega', !!S.data.filled];
+  const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], ['Entregable', '#outline', built], ultimo];
   nav.hidden = false;
   nav.innerHTML = steps.map(([name, sel, started], k) => {
     const n = k + 1;

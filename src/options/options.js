@@ -346,14 +346,6 @@ function wireMovil() {
   });
 }
 
-// Tiempo por tarea: las ultimas diez con entregable descargado. Solo al abrir Avanzado.
-async function paintMetricas() {
-  const tb = $('#metricas tbody'); if (!tb) return;
-  const all = await chrome.storage.local.get(null);
-  const rows = Object.entries(all).filter(([k, v]) => k.startsWith('extract:') && v?.filled?.at && v?.openedAt).map(([, v]) => ({ title: v.title, min: Math.round((v.filled.at - v.openedAt) / 60000), calls: v.filled.calls || null })).sort((a, b) => b.min - a.min).slice(0, 10);
-  tb.innerHTML = rows.length ? rows.map((r) => `<tr><td>${r.title.replace(/</g, '&lt;')}</td><td>${r.min} min</td><td>${r.calls == null ? '' : r.calls + ' llamadas'}</td></tr>`).join('') : '<tr><td>Todavía no hay tareas terminadas con esta versión.</td></tr>';
-}
-
 // ---------- util ----------
 
 function setMsg(sel, text, kind = '') {
@@ -389,7 +381,6 @@ async function init() {
     if (!$('#config').open || configLoaded) return;
     configLoaded = true;
     paintSb();
-    paintMetricas();
   });
 }
 

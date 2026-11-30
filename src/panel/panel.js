@@ -53,8 +53,6 @@ async function init() {
   }
   $('#refresh').addEventListener('click', () => { $('#menu').open = false; refresh(); });
   $('#open-options').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
-  // Buscar en lo guardado: por titulo, sin acentos; al escribir, sustituye la lista.
-  $('#q').addEventListener('input', () => buscar($('#q').value));
   const { todoCache, annCache, gradeCache, inboxCache, courseGradeCache, panelTab } = await chrome.storage.local.get(['todoCache', 'annCache', 'gradeCache', 'inboxCache', 'courseGradeCache', 'panelTab']);
   // La vista: la del enlace (#avisos, al volver de un aviso), o la última que se usó.
   tab = location.hash === '#avisos' ? 'avisos' : location.hash === '#tareas' ? 'tareas' : panelTab === 'avisos' ? 'avisos' : 'tareas';
@@ -208,21 +206,6 @@ function paintStamp() {
   $('#stamp').textContent = prepProgress || (stampAt && h >= 3 ? `Datos de hace ${h < 48 ? h + ' h' : Math.round(h / 24) + ' días'}` : '');
 }
 
-// ---------- Buscar en lo guardado ----------
-
-const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-async function buscar(q) {
-  q = fold(q).trim();
-  if (!q) { render(); return; }
-  const all = await listExtracts();
-  const words = q.split(/\s+/).filter(Boolean);
-  // Primero los titulos que empiezan por lo escrito, luego los que contienen todas las palabras.
-  const score = (e) => { const t = fold(e.title); if (t.startsWith(q)) return 2; return words.every((w) => t.includes(w)) ? 1 : 0; };
-  const hits = all.map((e) => ({ e, s: score(e) })).filter((x) => x.s).sort((a, b) => b.s - a.s || (b.e.at || 0) - (a.e.at || 0)).slice(0, 30);
-  const fila = (e) => `<a class="fila" href="../extract/view.html?id=${encodeURIComponent(e.id)}" target="_blank" rel="noreferrer"><span class="k k-${KIND_ICON[e.kind] || 'tarea'}">${icon(KIND_ICON[e.kind] || 'tarea')}</span><span class="cuerpo"><span class="t">${esc(e.title)}</span><span class="m">${esc([e.kind, shortCourse(e.course)].filter(Boolean).join(' · '))}</span></span><span class="lado"></span>${CHEV}</a>`;
-  $('#out').innerHTML = hits.length ? grupo('Guardado', hits.map(({ e }) => fila(e))) : '<p class="empty">Nada con ese título. <a href="../library/library.html">Buscar por significado en Guardado</a></p>';
-}
-
 // ---------- Entregas y cambios ----------
 
 // Las tareas que vencen estos días se preguntan una a una a Canvas (≤6 GET): si alguna ya
@@ -267,7 +250,6 @@ async function render() {
   const t = $('#titulo'); if (t) t.textContent = titulo;
   document.title = globalThis.BYU_MOVIL ? titulo : 'Qué toca';
   pintarInsignia();
-  if ($('#q').value.trim()) return buscar($('#q').value);
   return tab === 'avisos' ? renderAvisos() : renderTareas();
 }
 
@@ -359,7 +341,7 @@ function diaDe(d, now) {
 }
 
 function grupo(title, rows, cls = '') {
-  return `<section class="grupo ${cls}"><h2>${title} <span class="n">${rows.length}</span></h2><div class="filas">${rows.join('')}</div></section>`;
+  return `<section class="grupo ${cls}"><h2>${title}</h2><div class="filas">${rows.join('')}</div></section>`;
 }
 
 // Una fila: el tipo (icono), el título y una línea con el tipo, los puntos y su estado. La
@@ -367,7 +349,8 @@ function grupo(title, rows, cls = '') {
 function filaTarea(it, now, a) {
   const due = it.due ? Date.parse(it.due) : null;
   const done = it.submitted || it.excused;
-  const k = KIND_ICON[it.kind] || 'tarea';
+  // Un trámite (encuesta, asistencia, reporte) no es una tarea: su propio icono (antes, el de tarea).
+  const k = isTramite(it.title) && it.kind !== 'Gathering' ? 'tramite' : KIND_ICON[it.kind] || 'tarea';
   const canOpen = !!(it.ref || parseItemUrl(it.url));
   const tipo = isTramite(it.title) && it.kind !== 'Gathering' ? 'Trámite' : it.kind + (isOpcional(it.title) ? ' · opcional' : '');
   const meta = [tipo];
@@ -507,7 +490,7 @@ const fechaMovil = (iso) => (iso ? `<span class="solo-movil">· ${esc(corta(iso)
 // Una calificación con comentario: nota, de quién, y abre la tarea (con lo que dijo el grader).
 function gradeRow(g) {
   const vis = !!readMarks[g.key];
-  const meta = [`Nota ${g.score ?? '?'}${g.points != null ? ' / ' + g.points : ''}`, g.by].filter(Boolean).join(' · ');
+  const meta = `Nota ${g.score ?? '?'}${g.points != null ? ' / ' + g.points : ''}`; // quién califica no dice nada
   return `<a class="fila${vis ? ' done' : ''}" href="#" data-open="${esc(g.url)}" data-marca="${esc(g.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-nota">${icon('nota')}</span><span class="cuerpo"><span class="t">${esc(g.title)}</span><span class="m">${esc(meta)}${fechaMovil(g.gradedAt)}</span></span><span class="lado">${fechaAncha(g.gradedAt)}</span>${CHEV}</a>`;
 }
 

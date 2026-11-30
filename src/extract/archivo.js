@@ -18,6 +18,7 @@ import { celdasDeEntrada, celdasValidas, comprobar, graficosValidos, leerXlsx, r
 import { applyDictated, buildXlsx, cellsInSteps, dictatedInSteps, missingBySheet, missingCells, sheetHtml, sheetText, splitRange, splitRef, splitSteps } from '../core/xlsx.js';
 import { ensureStudentName, shortName, templateBytes } from './campos.js';
 import { renderRubric } from './grading.js';
+import { renderEntrega } from './entrega.js';
 import { renderSteps } from './task.js';
 import { $, S, busy, confirmInline, escapeHtml, hint, idle, inline, markHint, note } from './shared.js';
 import { icon } from '../ui/icons.js';
@@ -68,6 +69,7 @@ function paint() {
   box.innerHTML = `<h2>Responder ${menu}</h2>${nota}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${q.lista.length ? q.lista.length + ' decisiones' : 'nada que decidir'}</span></summary>${none}${rows}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen">${tpl ? (folded ? 'Rellenar de nuevo' : 'Rellenar la plantilla') : folded ? 'Crear el archivo de nuevo' : 'Crear el archivo'}</button><span class="hint" id="q-st"></span></p>${archivoHtml()}`;
   wire();
   renderSteps();
+  renderEntrega();
 }
 
 let saveTimer = null;
@@ -82,7 +84,6 @@ function wire() {
     renderRubric();
   });
   $('#q-gen')?.addEventListener('click', crearArchivo);
-  $('#arc-dl')?.addEventListener('click', () => { markHint('archivo'); downloadXlsx(); });
   for (const b of box.querySelectorAll('[data-sug]')) b.addEventListener('click', () => { const ta = $(`[data-answer="${b.dataset.sug}"]`); const p = S.data.preguntas.lista.find((x) => x.id === b.dataset.sug); if (ta && p) { ta.value = p.sugerencia; autosize(ta); flush(); } });
   for (const ta of box.querySelectorAll('[data-answer]')) { autosize(ta); ta.addEventListener('input', () => { autosize(ta); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 400); }); }
   import('./responder.js').then(({ dictate }) => { for (const b of box.querySelectorAll('[data-mic]')) b.addEventListener('click', () => dictate(b.dataset.mic, b)); });
@@ -282,7 +283,7 @@ function plantillaHtml(a) {
   const fila = (x) => `<tr><td>${escapeHtml(x.ref)}</td><td>${escapeHtml(x.formula != null ? '=' + x.formula : x.numero != null ? String(x.numero) : x.texto || '')}</td></tr>`;
   const graficos = (a.graficos || []).map((g) => `<li>Gráfico «${escapeHtml(g.titulo || '')}» en ${escapeHtml(g.ancla || '')}</li>`).join('');
   const recs = a.recomendaciones?.length ? `<ul class="recs">${a.recomendaciones.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>` : '';
-  return `<div class="post archivo"><h3>Entregable</h3><p class="hint">${escapeHtml(a.nombre)}.xlsx · la plantilla del curso, rellenada · ${escapeHtml(when)}</p>${estado}<details class="full"><summary>Lo que se escribió (${a.cambios.length} celdas${a.graficos?.length ? ' y un gráfico' : ''})</summary><div class="tblwrap"><table><tbody>${a.cambios.map(fila).join('')}</tbody></table></div>${graficos ? `<ul>${graficos}</ul>` : ''}</details>${recs}<p class="btns"><button class="primary" id="arc-dl">Descargar .xlsx</button><a class="btn" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Subir en Canvas ${icon('external')}</a><span class="hint" id="arc-st"></span></p></div>`;
+  return `<div class="post archivo"><h3>Entregable</h3><p class="hint">${escapeHtml(a.nombre)}.xlsx · la plantilla del curso, rellenada · ${escapeHtml(when)}</p>${estado}<details class="full"><summary>Lo que se escribió (${a.cambios.length} celdas${a.graficos?.length ? ' y un gráfico' : ''})</summary><div class="tblwrap"><table><tbody>${a.cambios.map(fila).join('')}</tbody></table></div>${graficos ? `<ul>${graficos}</ul>` : ''}</details>${recs}</div>`; // descargar y subir: en Entregar, después de la nota (entrega.js)
 }
 
 export function archivoHtml() {
@@ -293,7 +294,7 @@ export function archivoHtml() {
   const sheets = a.spec.hojas.map((h) => `<h4>${escapeHtml(h.nombre)}</h4><div class="tblwrap">${sheetHtml(h)}</div>`).join('');
   const recs = a.recomendaciones?.length ? `<ul class="recs">${a.recomendaciones.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>` : '';
   const faltan = a.faltan?.length ? `<p class="falta">Los pasos nombran celdas que no están en el archivo: ${escapeHtml(a.faltan.join(', '))}. Pulsa «Crear el archivo de nuevo» o complétalas en Excel.</p>` : '';
-  return `<div class="post archivo"><h3>Entregable</h3><p class="hint">${escapeHtml(a.nombre)}.xlsx · ${escapeHtml(when)}</p>${hint('archivo', 'Así queda cada hoja; las fórmulas se ven con su "=".')}${sheets}${faltan}${recs}<p class="btns"><button class="primary" id="arc-dl">Descargar .xlsx</button><a class="btn" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Subir en Canvas ${icon('external')}</a><span class="hint" id="arc-st"></span></p></div>`;
+  return `<div class="post archivo"><h3>Entregable</h3><p class="hint">${escapeHtml(a.nombre)}.xlsx · ${escapeHtml(when)}</p>${hint('archivo', 'Así queda cada hoja; las fórmulas se ven con su "=".')}${sheets}${faltan}${recs}</div>`; // descargar y subir: en Entregar, después de la nota (entrega.js)
 }
 
 export async function downloadXlsx() {
@@ -313,7 +314,7 @@ export async function downloadXlsx() {
     aiCalls.n = 0;
     await updateExtract(S.data.id, { filled: S.data.filled });
     idle(btn);
-    if (st) st.textContent = 'Descargado: súbelo en Canvas.';
+    renderRubric(); // y con ella Entregar: lo siguiente ya es subirlo
   } catch (err) { idle(btn); if (st) st.textContent = 'No se pudo descargar: ' + humanError(err); else note('No se pudo descargar: ' + humanError(err)); }
 }
 

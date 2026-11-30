@@ -41,8 +41,13 @@ export const OUTLINE_KINDS = new Set(['Tarea', 'Discusión']);
 
 // ---------- Markdown → HTML (solo para verlo e imprimirlo) ----------
 
+// Lo que se lee, sin la ficha de datos del principio (curso, tipo, entrega, puntos, enlace,
+// extraído: lo útil ya lo dicen Destacados y la barra; 30-11). Dentro de "Enunciado original"
+// tampoco el título, que está arriba. Copiar y descargar siguen llevándolo todo.
 export function render() {
-  $('#out').innerHTML = mdToHtml(currentMarkdown());
+  let md = currentMarkdown().replace(/^(#[^\n]*\n)\s*(?:- \*\*[^*\n]+:\*\*[^\n]*\n)+\s*(?:---\s*\n)?/, '$1\n');
+  if (!$('#docfold')?.hidden) md = md.replace(/^#[^\n]*\n+/, '');
+  $('#out').innerHTML = mdToHtml(md);
 }
 
 // Un elemento de lista: sangria, marca ("-", "3.", "a.", "iii."…) y texto.

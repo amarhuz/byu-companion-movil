@@ -18,6 +18,9 @@ let observador = null;
 let barra = null;
 const usados = new Set(); // los botones de la pantalla que están ahora en la barra
 
+// La nota es de una versión anterior del entregable (se corrigió y se volvió a traducir después).
+export const notaVieja = () => { const g = S.data?.grading; const d = S.data?.archivo?.at || S.data?.delivery?.at || 0; return !!g && (g.at || 0) < d; };
+
 const movil = () => document.documentElement.classList.contains('movil');
 const esTarea = () => OUTLINE_KINDS.has(S.data?.kind) && !S.data.tramite && (!S.data.opcional || S.data.showFull);
 
@@ -72,7 +75,7 @@ export function montarPasos() {
   // Lo que pinta el motor (una tarjeta tocada, un botón que espera, el entregable que llega)
   // repinta la barra. Antes de dibujarse: sin parpadeo de tarjetas.
   observador = new MutationObserver(pintar);
-  for (const sel of ['#outline', '#rubric']) observador.observe($(sel), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class', 'open', 'hidden'] });
+  for (const sel of ['#outline', '#rubric', '#entrega']) observador.observe($(sel), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class', 'open', 'hidden'] });
   pintar();
 }
 
@@ -193,7 +196,7 @@ function vacio() {
   const el = $('#pasos-vacio');
   if (!el) return;
   const t = paso === 3 && !$('#outline > .post') ? 'Aquí aparece tu entregable cuando escribas la tarea en Responder.'
-    : paso === 4 && $('#rubric').hidden ? 'Esta tarea no trae rúbrica: no hay nota que estimar.' : '';
+    : paso === 4 && $('#rubric').hidden && $('#entrega').hidden ? 'Cuando el entregable esté en inglés, aquí lo descargas y lo subes.' : '';
   if (el.textContent !== t) el.textContent = t;
   if (el.hidden !== !t) el.hidden = !t;
 }
@@ -227,10 +230,12 @@ function accion(juego) {
   if (paso === 3) {
     const post = $('#outline > .post');
     if (!post) return { main: { texto: 'Ir a Responder', fn: () => irPaso(2) } };
-    // Listo en inglés: lo siguiente es la nota (descargar o subir quedan en la pantalla: se sube
-    // casi siempre desde la computadora). Si no, el botón de la pantalla (traducir y armar el Word).
-    if (deliveryFresh() && (S.data.rubric || []).length) {
-      return { main: { texto: S.data.grading ? 'Ver la nota' : 'Estimar la nota', fn: () => { irPaso(4); const g = $('#grade-go'); if (!S.data.grading && g && !g.disabled) g.click(); } } };
+    // Listo en inglés: lo siguiente es la nota y, tras ella, Entregar (descargar y subir). Si no,
+    // el botón de la pantalla (traducir).
+    if (deliveryFresh()) {
+      if (!(S.data.rubric || []).length) return { main: { texto: 'Entregar', fn: () => irPaso(4) } };
+      const estimar = !S.data.grading || notaVieja();
+      return { main: { texto: estimar ? (S.data.grading ? 'Estimar de nuevo' : 'Estimar la nota') : 'Ver la nota', fn: () => { irPaso(4); const g = $('#grade-go'); if (estimar && g && !g.disabled) g.click(); } } };
     }
     const orig = post.querySelector('button.primary, a.btn.primary');
     if (!orig) return { main: volver() };
@@ -239,13 +244,18 @@ function accion(juego) {
     const e = espejo(orig);
     return { main: { ...e, fn: () => { e.fn(); const st = $('#cam-st, #arc-st'); if (st?.textContent.trim() && !orig.disabled) ($('#outline .field.falta') || st).scrollIntoView({ block: 'center' }); } } };
   }
-  // Nota
-  if ($('#rubric').hidden) return { main: volver() };
+  // Nota y, debajo, Entregar: estimar → corregir lo que falta → descargar → subir en Canvas.
+  const ent = $('#entrega:not([hidden]) button.primary, #entrega:not([hidden]) a.btn.primary');
+  if ($('#rubric').hidden) return { main: ent ? espejo(ent) : volver() };
   const g = $('#grade-go');
-  if (g?.disabled && !g.classList.contains('busy')) return { main: { texto: 'Ir al entregable', fn: () => irPaso(3) } }; // falta traducir (o cambió)
-  if (g && !S.data.grading) return { main: espejo(g) };
+  if (g?.disabled && !g.classList.contains('busy')) { // cambió en español: se traduce antes de estimar
+    const cambios = !!S.data.campos?.en;
+    return { main: { texto: cambios ? 'Traducir los cambios' : 'Ir al entregable', fn: () => { irPaso(3); const t = cambios && $('#cam-tr.primary'); if (t && !t.disabled) t.click(); } } };
+  }
+  if (g && (!S.data.grading || notaVieja())) return { main: espejo(g) };
   const fx = $('#fix-send') || $('#fix-go');
   if (fx) return { main: espejo(fx) };
+  if (ent) return { main: espejo(ent) };
   return { main: volver() };
 }
 

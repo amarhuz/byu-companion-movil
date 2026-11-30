@@ -90,6 +90,8 @@ async function init() {
   $('#doc-title').textContent = S.data.title || 'Tarea';
   $('#doc-link').textContent = S.data.url || '';
   $('#doc-link').href = S.data.url || '#';
+  // El enlace a la página original, en el menú (salía en la ficha de datos del texto, quitada el 30-11).
+  if (/^https?:/.test(S.data.url || '')) { const o = $('#open-canvas'); o.href = S.data.url; o.hidden = false; if (!/instructure\.com/.test(S.data.url)) o.textContent = 'Abrir el original'; }
   wire();
   $('#reset-page')?.addEventListener('click', resetPage);
   render();
@@ -134,6 +136,7 @@ async function init() {
   if (OUTLINE_KINDS.has(S.data.kind) && !S.data.tramite && !S.data.opcional) {
     const fold = $('#docfold');
     fold.hidden = false;
+    $('#menu-lang').hidden = true; // el idioma del enunciado va en la cabecera de su sección
     // Se lee en español (Daniel, 30-11); Inglés, en la cabecera de la sección. Se traduce al
     // abrirlo, no antes: casi siempre ya está hecho (la computadora lo deja traducido con lo de
     // la semana) y, si no, en la computadora es gratis.
