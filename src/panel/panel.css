@@ -106,3 +106,7 @@ html.movil .grade, html.movil .item, html.movil .ask { border: 0; box-shadow: no
 @media (max-width: 640px) {
   .list { padding: 0 12px; }
 }
+/* Tirar para actualizar: encima de la lista, se ve con el rebote de iOS (panel.js) */
+.tirar { display: none; }
+html.movil .tirar { display: grid; place-items: end center; position: absolute; left: 0; right: 0; top: -56px; height: 56px; padding-bottom: 14px; font-size: 13px; color: var(--soft); }
+html.movil .tirar.listo { color: var(--accent); font-weight: 600; }

@@ -12,6 +12,7 @@
 
   const RAIZ = new URL('..', document.currentScript.src).href; // la raíz de la app publicada
   const CONEXION = 'byu-conexion'; // { url, key, token }: lo único guardado fuera de IndexedDB
+  const DIR = 'byu-dir'; // sessionStorage: 'atras' si la pantalla que llega es una vuelta (Fase 3)
 
   const conexion = () => { try { return JSON.parse(localStorage.getItem(CONEXION) || 'null'); } catch { return null; } };
 
@@ -471,7 +472,79 @@
       w.postMessage('estrenar');
     });
   };
-  const ir = (p) => { estrenar().then(() => { location.href = p; }); };
+  // `dir`: 'atras' al volver (la pantalla nueva entra desde la izquierda); si no, adelante.
+  const ir = (p, dir) => {
+    try { if (dir) sessionStorage.setItem(DIR, dir); else sessionStorage.removeItem(DIR); } catch { /* sin almacén */ }
+    estrenar().then(() => { location.href = p; });
+  };
+
+  // ---------- Moverse como una app (docs/16, Fase 3) ----------
+  // Las pantallas entran deslizándose: adelante, desde la derecha; al volver, la que se va sale
+  // hacia la derecha (tokens.css). "‹ Tareas" vuelve de verdad a la pantalla de antes: si el
+  // teléfono la tiene guardada tal cual (bfcache), aparece al instante como estaba; si no, se
+  // carga y la lista vuelve a donde ibas. La entrada (index.html) solo redirige: sin deslizar.
+  if (!/\/(index\.html)?$/.test(location.pathname)) {
+    const st = document.createElement('style');
+    st.textContent = '@view-transition { navigation: auto; }';
+    document.head.append(st);
+  }
+  const sentido = () => { let d = null; try { d = sessionStorage.getItem(DIR); sessionStorage.removeItem(DIR); } catch { /* sin almacén */ } return d; };
+  const tipoNav = performance.getEntriesByType?.('navigation')?.[0]?.type;
+  const volviendo = sentido() === 'atras' || tipoNav === 'back_forward';
+  if (volviendo) document.documentElement.dataset.dir = 'atras';
+  else delete document.documentElement.dataset.dir;
+  // Vuelta desde lo guardado (bfcache): este script no corre otra vez; el sentido se pone al revelarse.
+  let primeraVez = true;
+  // Si una transición no puede hacerse (app en segundo plano, pantalla ya mostrada), se salta sola:
+  // sin avisos de error en la consola.
+  const callar = (vt) => { vt?.ready?.catch(() => {}); vt?.finished?.catch(() => {}); vt?.updateCallbackDone?.catch(() => {}); };
+  addEventListener('pageswap', (e) => callar(e.viewTransition));
+  addEventListener('pagereveal', (e) => {
+    callar(e.viewTransition);
+    if (primeraVez) { primeraVez = false; return; }
+    document.documentElement.dataset.dir = sentido() || 'atras';
+  });
+  // De dónde se vino, en la propia entrada del historial: la vuelta usa el historial si es esa pantalla.
+  try {
+    const ref = document.referrer ? new URL(document.referrer) : null;
+    if (ref && ref.origin === location.origin && !history.state?.de) history.replaceState({ ...(history.state || {}), de: ref.href }, '');
+  } catch { /* sin historial */ }
+  const mismaPantalla = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.pathname === y.pathname && (x.search === y.search || x.pathname.endsWith('/panel.html')); } catch { return false; } };
+  const volverA = (p) => {
+    // Con versión nueva esperando, se carga (así se estrena); si no, atrás en el historial.
+    if (!registro?.waiting && history.length > 1 && mismaPantalla(history.state?.de, p)) {
+      try { sessionStorage.setItem(DIR, 'atras'); } catch { /* sin almacén */ }
+      history.back();
+      return;
+    }
+    ir(p, 'atras');
+  };
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a.back');
+    if (!a || e.defaultPrevented) return;
+    const p = propia(a.getAttribute('href') || '');
+    if (!p) return;
+    e.preventDefault();
+    volverA(p);
+  }, true);
+  // La lista recuerda dónde ibas: al irse se apunta la posición; al volver (si la pantalla se cargó
+  // otra vez) se recupera en cuanto su contenido llega a esa altura. Tocar la pantalla lo cancela.
+  const claveScroll = () => 'byu-scroll:' + location.pathname + location.search;
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  addEventListener('pagehide', () => { try { sessionStorage.setItem(claveScroll(), String(Math.round(scrollY))); } catch { /* sin almacén */ } });
+  if (volviendo) addEventListener('DOMContentLoaded', () => {
+    let y = 0;
+    try { y = +sessionStorage.getItem(claveScroll()) || 0; } catch { /* sin almacén */ }
+    if (y <= 0) return;
+    let hecho = false;
+    const ro = new ResizeObserver(() => intentar());
+    const parar = () => { hecho = true; ro.disconnect(); };
+    const intentar = (ya) => { if (hecho) return; if (ya || document.documentElement.scrollHeight - innerHeight >= y - 2) { scrollTo(0, y); parar(); } };
+    ro.observe(document.body);
+    addEventListener('touchstart', parar, { once: true, passive: true });
+    setTimeout(() => intentar(true), 2500);
+    intentar();
+  });
 
   // ---------- Abrir pantallas: en la misma app ----------
   // En la extensión cada tarea se abre en otra pestaña. En el iPhone eso falla: Safari bloquea

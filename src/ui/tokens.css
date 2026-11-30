@@ -230,3 +230,19 @@ html.movil .menu .sheet .segmented button.on { background: var(--accent); color:
   .bar input[type=search] { width: auto; flex: 1; min-width: 0; }
   .menu .sheet { max-width: calc(100vw - 24px); }
 }
+
+/* ---------- Pasar de pantalla en el teléfono (docs/16, Fase 3; plataforma.js) ----------
+   Como en iOS: adelante, la pantalla nueva entra desde la derecha y la de antes se corre un poco
+   a la izquierda; al volver, la que se va sale hacia la derecha y descubre la de antes. */
+html.movil::view-transition-old(root), html.movil::view-transition-new(root) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .85, .25, 1); animation-fill-mode: both; mix-blend-mode: normal; }
+html.movil::view-transition-new(root) { animation-name: byu-entra; }
+html.movil::view-transition-old(root) { animation-name: byu-sale; }
+html.movil[data-dir="atras"]::view-transition-new(root) { animation-name: byu-entra-atras; }
+html.movil[data-dir="atras"]::view-transition-old(root) { animation-name: byu-sale-atras; z-index: 1; }
+@keyframes byu-entra { from { transform: translateX(100%); } }
+@keyframes byu-sale { to { transform: translateX(-28%); opacity: .75; } }
+@keyframes byu-entra-atras { from { transform: translateX(-28%); opacity: .75; } }
+@keyframes byu-sale-atras { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  html.movil::view-transition-old(root), html.movil::view-transition-new(root) { animation: none; }
+}

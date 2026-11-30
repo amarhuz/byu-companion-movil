@@ -58,7 +58,7 @@ async function init() {
   for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => {
     tab = b.dataset.tab;
     chrome.storage.local.set({ panelTab: tab });
-    history.replaceState(null, '', '#' + tab);
+    history.replaceState(history.state, '', '#' + tab); // sin perder de dónde se vino (plataforma.js)
     window.scrollTo(0, 0);
     render();
   });
@@ -75,14 +75,19 @@ async function init() {
     if (Object.keys(changes).some((k) => k === 'readMarks' || k.startsWith('extract:'))) soonRender();
   });
   // Al volver a la pestaña solo se redibuja si algo cambió de verdad (marcas, extractos, día).
-  window.addEventListener('focus', async () => {
+  const alVolver = async () => {
     // Datos de Canvas de hace más de diez minutos: se vuelven a leer solos.
     const { todoCache: tc } = await chrome.storage.local.get('todoCache');
     if (!tc?.at || Date.now() - tc.at > FRESH_MS) { refresh(); return; }
     // Si acaba de subir algo en Canvas, la fila pasa a entregadas sola.
     if (await checkDeliveries()) { await chrome.storage.local.set({ todoCache: { at: tc.at, items } }); render(); return; }
     const h = await huella(); if (h !== lastHuella) soonRender();
-  });
+  };
+  window.addEventListener('focus', alVolver);
+  // En el teléfono, volver a Tareas desde una tarea la muestra tal como estaba (bfcache, Fase 3):
+  // lo avanzado en la tarea (su estado en la fila) se repinta, y lo viejo de Canvas se relee.
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { soonRender(); alVolver(); } });
+  if (globalThis.BYU_MOVIL) tirarParaActualizar();
   // Al abrir, solo se lee Canvas si lo guardado tiene más de diez minutos (Actualizar
   // siempre lee). Así abrir y cerrar Qué toca no cuesta 18 peticiones cada vez.
   // El modelo de la nube: si hay uno más nuevo de su familia, se avisa arriba de Tareas.
@@ -605,6 +610,29 @@ async function open(a) {
     listo();
     note('No se pudo preparar la tarea: ' + humanError(err));
   }
+}
+
+// ---------- Tirar hacia abajo para actualizar (teléfono, docs/16 Fase 3) ----------
+// Arriba de la lista, tirar hacia abajo y soltar lee Canvas y trae lo nuevo de la nube (lo mismo que
+// "Actualizar desde Canvas"). El aviso vive encima de la lista: aparece con el rebote de iOS.
+function tirarParaActualizar() {
+  const ind = document.createElement('div');
+  ind.className = 'tirar';
+  ind.setAttribute('aria-hidden', 'true');
+  ind.textContent = 'Tira para actualizar';
+  document.body.prepend(ind);
+  let y0 = null;
+  const marcar = (ok) => { if (ok === ind.classList.contains('listo')) return; ind.classList.toggle('listo', ok); ind.textContent = ok ? 'Suelta para actualizar' : 'Tira para actualizar'; };
+  window.addEventListener('touchstart', (e) => { y0 = scrollY <= 0 && e.touches.length === 1 && !$('#refresh').disabled && !$('#menu').open ? e.touches[0].clientY : null; }, { passive: true });
+  window.addEventListener('touchmove', (e) => { if (y0 != null) marcar(e.touches[0].clientY - y0 > 110); }, { passive: true });
+  window.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    y0 = null;
+    if (!ind.classList.contains('listo')) return;
+    marcar(false);
+    globalThis.BYU_MOVIL?.sincronizar?.().catch(() => {});
+    refresh();
+  });
 }
 
 // ---------- Menudencias ----------
