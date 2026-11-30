@@ -81,7 +81,7 @@
 .grade .ms .bad { color: var(--warn); font-weight: 600; }
 
 /* ---------- Teléfono (docs/16-auditoria-ux-movil.md) ---------- */
-.titulo { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: .005em; margin: 10px 16px 2px; }
+.titulo { font-size: 2rem; line-height: 1.12; font-weight: 700; letter-spacing: .005em; margin: 10px 16px 2px; }
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: 1fr 1fr; padding: 6px 24px env(safe-area-inset-bottom); background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--line-2); }
 .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; height: 50px; background: none; border: 0; border-radius: 0; color: var(--soft); font-size: 10.5px; font-weight: 500; padding: 4px 0 0; }
 .tabbar button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -92,29 +92,29 @@ html.movil .bar { background: var(--bg); border-bottom: 0; padding: 6px 16px 4px
 html.movil .bar .who:has(#stamp:empty) { display: none; }
 html.movil .list { padding: 0 16px; margin-top: 0; }
 html.movil .grupo { margin-top: 20px; }
-html.movil .grupo h2 { font-size: 13px; margin: 0 0 7px 16px; letter-spacing: .02em; }
+html.movil .grupo h2 { font-size: 0.765rem; margin: 0 0 7px 16px; letter-spacing: .02em; }
 html.movil .filas { border: 0; box-shadow: none; border-radius: 12px; }
 html.movil .fila { grid-template-columns: 30px minmax(0, 1fr) auto 8px; padding: 11px 14px 11px 16px; min-height: 60px; }
 html.movil .fila + .fila::before { left: 58px; }
 html.movil .fila:hover { background: none; }
 html.movil .fila:active { background: var(--fill); opacity: 1; transition: none; } /* la fila se sombrea, no se desvanece */
 html.movil .fila .k { width: 30px; height: 30px; border-radius: 8px; }
-html.movil .fila .t { font-size: 17px; font-weight: 400; }
-html.movil .fila .m { font-size: 13px; }
-html.movil .fila .lado { font-size: 15px; }
+html.movil .fila .t { font-size: 1rem; font-weight: 400; }
+html.movil .fila .m { font-size: 0.765rem; }
+html.movil .fila .lado { font-size: 0.882rem; }
 html.movil .grade, html.movil .item, html.movil .ask { border: 0; box-shadow: none; border-radius: 12px; }
 @media (max-width: 640px) {
   .list { padding: 0 12px; }
 }
 /* Tirar para actualizar: encima de la lista, se ve con el rebote de iOS (panel.js) */
 .tirar { display: none; }
-html.movil .tirar { display: grid; place-items: end center; position: absolute; left: 0; right: 0; top: -56px; height: 56px; padding-bottom: 14px; font-size: 13px; color: var(--soft); }
+html.movil .tirar { display: grid; place-items: end center; position: absolute; left: 0; right: 0; top: -56px; height: 56px; padding-bottom: 14px; font-size: 0.765rem; color: var(--soft); }
 html.movil .tirar.listo { color: var(--accent); font-weight: 600; }
 /* Deslizar una fila para marcarla (teléfono, panel.js: deslizarFilas). El botón vive pegado a la
    derecha de la fila y aparece al correrla; la lista recorta lo que sobra. */
 html.movil .filas { position: relative; }
 html.movil .fila[data-marca] { touch-action: pan-y; }
 html.movil .fila { transition: background var(--ease), transform .24s cubic-bezier(.2, .85, .25, 1); }
-.desliz { position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; display: flex; align-items: center; padding-left: 24px; background: var(--ok); color: #fff; font-size: 15px; font-weight: 600; }
-.desliz.aviso { background: var(--accent); }
-.desliz.quitar { background: #8e8e93; }
+.desliz { position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; display: flex; align-items: center; padding-left: 24px; background: #1f7f3a; color: #fff; font-size: 0.882rem; font-weight: 600; } /* verde fijo: el --ok del modo oscuro con letra blanca se leía a 1,8:1 */
+.desliz.aviso { background: var(--accent-btn); }
+.desliz.quitar { background: #636366; }

@@ -5,7 +5,8 @@
 
 import { $, S } from './shared.js';
 
-const TAM = ['17px', '19px', '21px', '24px']; // el 19 es el de siempre en el teléfono
+// En rem: siguen además al tamaño de letra del iPhone (17·19·21·24 px con el tamaño normal).
+const TAM = ['1rem', '1.118rem', '1.235rem', '1.412rem']; // el segundo es el de siempre en el teléfono
 const CLAVE = 'byu-lector';
 
 // Sin nada guardado, el de siempre (un vacío se leía como 0: el más pequeño).

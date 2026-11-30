@@ -479,14 +479,14 @@ button.busy::before { content: ''; position: absolute; left: 10px; top: 50%; wid
 .jg .jg-op:hover { background: var(--panel); }
 .jg .jg-op.on { background: var(--accent-bg); border: 2px solid var(--accent); padding: 9px 11px; font-weight: 600; }
 .jg-mark { width: 20px; height: 20px; margin-top: 1px; border-radius: 6px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; background: var(--surface); }
-.jg .jg-op.on .jg-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.jg .jg-op.on .jg-mark { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); }
 .jg .jg-op .jg-mark svg { width: 14px; height: 14px; stroke-width: 3; }
 .jg-tag { display: inline-block; margin-left: 8px; font-size: var(--fs-1); font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--fill); color: var(--soft-2); vertical-align: 1px; }
 .jg-tag.tuyo { background: var(--ok-bg); color: var(--ok); }
 .jg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .jg .jg-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-3); }
 .jg .jg-chip:hover { background: var(--panel); }
-.jg .jg-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.jg .jg-chip.on { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); font-weight: 600; }
 .jg .jg-chip svg { width: 14px; height: 14px; }
 .jg .jg-chip.on svg { stroke-width: 3; }
 .jg-ini { margin: 10px 0 6px; font-size: var(--fs-3); font-weight: 500; }
@@ -521,7 +521,7 @@ textarea.jg-pegar { min-height: 120px; max-height: 240px; }
   .steps a { flex: none; min-height: 36px; }
   .steps:empty { display: none; }
   /* Destacados: el rótulo encima y el texto a todo el ancho (en dos columnas quedaba estrecho). */
-  .brief dl { grid-template-columns: 1fr; gap: 2px; }
+  .brief dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .brief dl dt { margin-top: 10px; }
   .brief dl dt:first-child { margin-top: 0; }
   .doc { padding: 20px 16px; margin: 14px 12px 64px; border-radius: var(--r-3); }
@@ -530,7 +530,7 @@ textarea.jg-pegar { min-height: 120px; max-height: 240px; }
      tarjetas se veían cortadas y corridas (W06 Devotional, 28-11). */
   .brief .orig, .feedback .orig, .card .btns, .card .acts { flex-wrap: wrap; justify-content: flex-start; row-gap: 8px; }
   .brief .orig.split > span { flex-wrap: wrap; row-gap: 8px; }
-  .card { overflow-wrap: break-word; min-width: 0; }
+  .card { overflow-wrap: anywhere; min-width: 0; } /* anywhere: una palabra sin espacios también se parte (break-word no achica una rejilla y la página se ensanchaba) */
   .card img, .card video, .card iframe { max-width: 100%; }
   .lib li { grid-template-columns: auto 1fr 32px; row-gap: 2px; }
   .lib li a { grid-column: 1 / -1; white-space: normal; }
@@ -556,15 +556,15 @@ html.movil body.pasos .pasos-vacio:not([hidden]) { display: block; margin: 28px 
 
 /* La barra de pasos, como control segmentado: el que se ve, en blanco; lo hecho, con ✓ */
 html.movil body.pasos .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; margin: 10px 16px 0; background: var(--fill); border-radius: 9px; overflow: visible; }
-html.movil body.pasos .steps a { justify-content: center; gap: 3px; min-height: 34px; padding: 0 2px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
+html.movil body.pasos .steps a { justify-content: center; gap: 3px; min-height: 34px; padding: 0 2px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 0.765rem; font-weight: 500; white-space: nowrap; }
 html.movil body.pasos .steps a .n { display: none; }
-html.movil body.pasos .steps a.done .n { display: inline; min-width: 0; height: auto; line-height: 1; background: none; color: var(--ok); font-size: 12px; }
+html.movil body.pasos .steps a.done .n { display: inline; min-width: 0; height: auto; line-height: 1; background: none; color: var(--ok); font-size: 0.706rem; }
 html.movil body.pasos .steps a.visto { background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .14); font-weight: 600; }
 html.movil body.pasos .steps a.now:not(.visto) { color: var(--accent); }
 
 /* La acción principal, fija abajo; con el teclado abierto se aparta (no tapa lo que se escribe) */
 html.movil body.pasos .accion { display: flex; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--line-2); }
-html.movil body.pasos .accion button { min-height: 50px; border-radius: 12px; font-size: 17px; font-weight: 600; justify-content: center; text-align: center; }
+html.movil body.pasos .accion button { min-height: 50px; border-radius: 12px; font-size: 1rem; font-weight: 600; justify-content: center; text-align: center; }
 html.movil body.pasos .accion button[hidden] { display: none; }
 html.movil body.pasos .accion .main { flex: 1; }
 html.movil body.pasos .accion .sec { flex: none; padding: 0 18px; background: var(--fill); border: 0; color: var(--ink); }
@@ -573,7 +573,7 @@ html.movil body.pasos:has(:is(textarea, select, input:not([type="checkbox"], [ty
 html.movil body.pasos :is(textarea, [contenteditable="true"]) { scroll-margin: 90px 0 120px; }
 /* El botón que está abajo no se repite en la pantalla; los demás de la pantalla, sin destacar */
 html.movil body.pasos .en-barra { display: none !important; }
-html.movil body.pasos :is(#outline, #rubric) :is(button.primary, .btn.primary) { background: var(--fill); border-color: transparent; color: var(--accent); }
+html.movil body.pasos :is(#outline, #rubric) :is(button.primary, .btn.primary) { background: var(--accent-bg); border-color: transparent; color: var(--accent); } /* azul sobre azul claro: 4,8:1 (sobre gris, 3,8) */
 
 /* Responder y Entregable: una sola capa (sin tarjeta dentro de tarjeta) */
 html.movil body.pasos #outline { background: none; border: 0; box-shadow: none; padding: 0; margin-top: 14px; }
@@ -590,7 +590,7 @@ html.movil body.pasos[data-juego] .jg-card { border: 0; border-radius: 12px; pad
 html.movil body.pasos[data-juego] .jg-card .jg-pts { display: none; }
 html.movil body.pasos #outline .q.extra { margin: 0 0 12px; border-radius: 12px; }
 html.movil body.pasos[data-paso="2"][data-juego] .avance-jg { display: block; margin: 14px 20px 0; }
-.avance-jg .lbl { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; color: var(--soft); }
+.avance-jg .lbl { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 0.765rem; color: var(--soft); }
 .avance-jg .pista { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
 .avance-jg .pista i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--accent); transition: width .25s ease; }
 
@@ -600,15 +600,15 @@ html.movil body.pasos[data-paso="2"][data-juego] .avance-jg { display: block; ma
    entero arriba (con la × al lado), debajo el tipo y los botones, todo con tamaño de dedo. */
 html.movil .materials li { padding: 12px 0; }
 html.movil .materials .row { flex-wrap: wrap; gap: 8px; align-items: center; }
-html.movil .materials .row > :is(a:not(.btn), .ttl) { order: 1; flex: 1 1 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; font-size: 17px; line-height: 1.3; }
+html.movil .materials .row > :is(a:not(.btn), .ttl) { order: 1; flex: 1 1 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.3; }
 html.movil .materials .row:has(> .drop) > :is(a:not(.btn), .ttl) { flex-basis: calc(100% - 52px); }
 html.movil .materials .row > .drop { order: 2; flex: none; margin: -8px -10px -8px 0; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--soft); }
 html.movil .materials .row > .drop svg { width: 16px; height: 16px; }
-html.movil .materials .row > :is(.tag, .src) { order: 3; flex: none; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
-html.movil .materials .row > :is(button:not(.drop), .btn) { order: 4; min-height: 36px; padding: 0 14px; font-size: 15px; border-radius: 10px; }
+html.movil .materials .row > :is(.tag, .src) { order: 3; flex: none; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.765rem; }
+html.movil .materials .row > :is(button:not(.drop), .btn) { order: 4; min-height: 36px; padding: 0 14px; font-size: 0.882rem; border-radius: 10px; }
 /* Una lectura dentro de una preparación, y "Más material": un tirador cómodo y una línea a la
    izquierda que dice que van dentro. */
-html.movil .materials :is(.kids, .others) > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 15px; }
+html.movil .materials :is(.kids, .others) > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 0.882rem; }
 html.movil .materials .kids { margin: 4px 0 0; }
 html.movil .materials .kids > ul { margin: 2px 0 0 4px; padding-left: 12px; border-left: 2px solid var(--line-2); }
 html.movil .materials .kids li { padding: 10px 0; border-bottom: 1px solid var(--line-2); }
@@ -619,8 +619,8 @@ html.movil .materials .week li:last-child { border-bottom: 0; }
 html.movil .materials .week .row > a { font-weight: 500; }
 /* Ver un material: el texto a lo ancho y sin caja con su propio desplazamiento (en el iPhone el
    dedo se quedaba atrapado dentro). */
-html.movil .materials .body { max-height: none; overflow: visible; padding: 12px 14px; font-size: 17px; line-height: 1.5; }
-html.movil .materials .mini button { font-size: 15px; padding: 7px 14px; }
+html.movil .materials .body { max-height: none; overflow: visible; padding: 12px 14px; font-size: 1rem; line-height: 1.5; }
+html.movil .materials .mini button { font-size: 0.882rem; padding: 7px 14px; }
 html.movil .materials :is(.kids, .others) > summary { list-style: none; }
 html.movil .materials :is(.kids, .others) > summary::-webkit-details-marker { display: none; }
 html.movil .materials :is(.kids, .others) > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin: 0 6px 0 2px; transition: transform var(--ease); }
@@ -636,26 +636,26 @@ html.movil .campos .chat .ask button { min-height: 40px; padding: 0 16px; }
    "[falta: …]" resaltados; «Editar» abre su caja. En la computadora, las cajas de siempre. */
 .campos .fdoc, .campos .f-edit, .campos .clang { display: none; }
 html.movil .campos .clang { display: inline-flex; margin: 2px 0 12px; }
-html.movil .campos .clang button { font-size: 15px; padding: 7px 14px; }
+html.movil .campos .clang button { font-size: 0.882rem; padding: 7px 14px; }
 html.movil .campos .field { margin: 0; padding: 14px 0; border-top: 1px solid var(--line-2); }
 html.movil .campos .field.falta { box-shadow: inset 3px 0 var(--warn); padding-left: 12px; }
-html.movil .campos .flab { align-items: flex-start; font-size: 15px; line-height: 1.35; }
-html.movil .campos .f-edit { display: inline-flex; align-items: center; margin-left: auto; flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--fill); color: var(--accent); font-size: 15px; font-weight: 600; }
+html.movil .campos .flab { align-items: flex-start; font-size: 0.882rem; line-height: 1.35; }
+html.movil .campos .f-edit { display: inline-flex; align-items: center; margin-left: auto; flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--fill); color: var(--accent); font-size: 0.882rem; font-weight: 600; }
 html.movil .campos .flab .f-edit + .redo { margin-left: 6px; }
 html.movil .campos .flab .redo { flex: none; min-height: 32px; min-width: 36px; display: grid; place-items: center; }
-html.movil .campos .fdoc { display: block; margin: 8px 0 0; font-size: 17px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+html.movil .campos .fdoc { display: block; margin: 8px 0 0; font-size: 1rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 html.movil .campos .fdoc p { margin: 0 0 10px; }
 html.movil .campos .fdoc p:last-child { margin-bottom: 0; }
 html.movil .campos .fdoc .vacio { color: var(--soft); }
-html.movil .campos .fdoc .cambio { font-size: 13px; font-weight: 600; color: var(--amber); }
+html.movil .campos .fdoc .cambio { font-size: 0.765rem; font-weight: 600; color: var(--amber); }
 html.movil .campos .fdoc mark.falta { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 0 3px; }
-html.movil .campos .fdoc table { border-collapse: collapse; font-size: 15px; }
+html.movil .campos .fdoc table { border-collapse: collapse; font-size: 0.882rem; }
 html.movil .campos .fdoc td { border: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
 html.movil .campos[data-lang="es"] .fdoc.en, html.movil .campos[data-lang="en"] .fdoc.es { display: none; }
 html.movil .campos .field:not(.editando) > :is(textarea, select, .tblwrap, .btns) { display: none; }
 html.movil .campos .field.editando > .fdoc { display: none; }
 html.movil .campos .field.editando > :is(textarea, select, .tblwrap) { margin-top: 8px; }
-html.movil .campos[data-lang="en"] .field.editando::after { content: "Se corrige en español; después, «Traducir los cambios»."; display: block; margin-top: 6px; font-size: 13px; color: var(--soft); }
+html.movil .campos[data-lang="en"] .field.editando::after { content: "Se corrige en español; después, «Traducir los cambios»."; display: block; margin-top: 6px; font-size: 0.765rem; color: var(--soft); }
 /* La vista "Ver cómo queda" sobra: la vista en inglés ya es lo que se entrega. */
 html.movil .campos :is(#cam-prev, .preview) { display: none; }
 html.movil .campos .fdoc th { border: 1px solid var(--line); padding: 5px 8px; background: var(--fill); text-align: left; font-weight: 600; }
@@ -666,9 +666,14 @@ html.movil .campos .fdoc th { border: 1px solid var(--line); padding: 5px 8px; b
 .avance-lectura, .fin-lectura { display: none; }
 html.movil body.lector .avance-lectura { display: block; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; }
 html.movil body.lector .avance-lectura i { display: block; width: 0; height: 100%; background: var(--accent); transition: width .12s linear; }
-html.movil body.lector .aa { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+html.movil body.lector .aa { font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
 html.movil body.lector .tam button { min-width: 56px; justify-content: center; }
-html.movil body.lector :is(.short .doc.short, #out.doc) { font-size: var(--lector, 19px); line-height: 1.6; }
-html.movil body.lector .brief dl { font-size: calc(var(--lector, 19px) - 2px); }
+html.movil body.lector :is(.short .doc.short, #out.doc) { font-size: var(--lector, 1.118rem); line-height: 1.6; }
+html.movil body.lector .brief dl { font-size: calc(var(--lector, 1.118rem) * .9); }
 html.movil body.lector .fin-lectura { display: flex; justify-content: center; margin: 26px 16px 44px; }
-html.movil body.lector .fin-lectura button { width: 100%; max-width: 420px; min-height: 50px; justify-content: center; border-radius: 12px; font-size: 17px; font-weight: 600; }
+html.movil body.lector .fin-lectura button { width: 100%; max-width: 420px; min-height: 50px; justify-content: center; border-radius: 12px; font-size: 1rem; font-weight: 600; }
+
+/* Opciones del juego con una palabra larguísima: se parte dentro de su botón (banco de pantallas). */
+.jg .jg-op .jg-txt { min-width: 0; overflow-wrap: anywhere; }
+/* Una ficha con una frase larga baja de línea dentro de su botón (antes ensanchaba la pantalla). */
+.jg .jg-chip { white-space: normal; max-width: 100%; text-align: left; overflow-wrap: anywhere; }

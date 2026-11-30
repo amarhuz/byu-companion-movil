@@ -592,6 +592,18 @@
     ir(p);
   });
 
+  // Esperas que se ven (Fase 4): un aviso de espera ("Preparando los Destacados…", "Resumiendo la
+  // lección…") lleva debajo unas líneas grises que laten donde va a aparecer el contenido
+  // (tokens.css: .cargando). Cualquier ".wait" que termine en "…" es una espera; si su texto cambia
+  // (llegó el contenido o un error), deja de serlo solo.
+  const esperas = () => { for (const w of document.querySelectorAll('.wait')) { const si = /…\s*$/.test(w.textContent); if (w.classList.contains('cargando') !== si) w.classList.toggle('cargando', si); } };
+  let esperaPendiente = false;
+  addEventListener('DOMContentLoaded', () => {
+    new MutationObserver(() => { if (!esperaPendiente) { esperaPendiente = true; queueMicrotask(() => { esperaPendiente = false; esperas(); }); } })
+      .observe(document.body, { childList: true, subtree: true, characterData: true });
+    esperas();
+  });
+
   // El menú "•••" es una hoja sobre la página atenuada (tokens.css): tocar fuera la cierra.
   document.addEventListener('click', (e) => {
     const d = e.target?.closest?.('details.menu[open]');

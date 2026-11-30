@@ -4,6 +4,7 @@
 # https://amarhuz.github.io/byu-companion-movil/. Solo código: ningún dato ni clave.
 #   sh movil/publicar.sh            → arma y sube
 #   sh movil/publicar.sh --local    → solo arma (para probar con un servidor local)
+#   node tests/banco/banco.mjs      → revisa las pantallas sin publicar (lo hace solo al publicar)
 set -e
 RAIZ=$(cd "$(dirname "$0")/.." && pwd)
 DEST="${BYU_MOVIL_DIR:-$HOME/Documents/byu-companion-movil}"
@@ -55,6 +56,14 @@ open(os.path.join(dest, 'sw.js'), 'w', encoding='utf-8').write(s)
 EOF
 
 [ "$1" = "--local" ] && { echo "Armado en $DEST"; exit 0; }
+
+# El banco de pantallas (docs/16, Fase 4): la app recién armada, a tamaño iPhone y con datos extremos,
+# con letra normal y grande. Si algo se sale de la pantalla o da error, no se publica. En una
+# emergencia: BANCO=0 sh movil/publicar.sh
+if [ "${BANCO:-1}" != "0" ]; then
+  echo "Revisando las pantallas (banco de pantallas)…"
+  node "$RAIZ/tests/banco/banco.mjs" "$DEST" || { echo "No se publica: el banco de pantallas encontró problemas (arriba)."; exit 1; }
+fi
 
 cd "$DEST"
 [ -d .git ] || { git init -q -b main; git remote add origin https://github.com/amarhuz/byu-companion-movil.git; }

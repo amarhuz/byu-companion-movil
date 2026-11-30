@@ -8,7 +8,7 @@
 
   /* Color */
   --ink: #1d1d1f;          /* texto principal */
-  --soft: #6e6e73;         /* texto secundario */
+  --soft: #636366;         /* texto secundario (30-11: #6e6e73 no llegaba a 4,5:1 sobre las etiquetas) */
   --soft-2: #48484a;       /* texto de apoyo (citas, notas) */
   --line: #d2d2d7;         /* bordes */
   --line-2: #e8e8ed;       /* separadores suaves */
@@ -19,7 +19,8 @@
   --btn: #ffffff;          /* boton secundario */
   --btn-line: #d2d2d7;
   --btn-hover: #e8e8ed;
-  --accent: #0071e3;       /* acción principal y enlaces */
+  --accent: #0066cc;       /* acción principal y enlaces (30-11: el azul de enlace de Apple; #0071e3 quedaba en 4,1–4,3:1 sobre los fondos suaves) */
+  --accent-btn: #0066cc;   /* fondo de los botones azules con letra blanca */
   --accent-bg: #e8f1fd;
   --accent-ink: #ffffff;
   --ok: #1d7a3e;
@@ -29,7 +30,7 @@
   --amber: #8a5a00;
   --amber-bg: #fff4dd;
   --amber-line: #e0b35a;
-  --focus: #0071e3;
+  --focus: #0066cc;
 
   /* Tipografía */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Helvetica, Arial, sans-serif;
@@ -51,7 +52,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --ink: #f5f5f7;
-    --soft: #98989d;
+    --soft: #a5a5aa;      /* 30-11: #98989d quedaba en 3,9:1 sobre las etiquetas */
     --soft-2: #c7c7cc;
     --line: #3a3a3c;
     --line-2: #2c2c2e;
@@ -65,6 +66,7 @@
     --btn-line: #48484a;
     --btn-hover: #48484a;
     --accent: #2997ff;
+    --accent-btn: #0071e3; /* con letra blanca, #2997ff se leía a 3:1; este, 4,7:1 */
     --accent-bg: #0a2a4a;
     --accent-ink: #ffffff;
     --ok: #4cd964;
@@ -106,8 +108,8 @@ button, .btn {
 button:hover, .btn:hover { background: var(--btn-hover); }
 button:disabled { opacity: .45; cursor: default; }
 button:disabled:hover { background: var(--btn); }
-button.primary, .btn.primary, .btn.hot { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-button.primary:hover, .btn.primary:hover, .btn.hot:hover { background: var(--accent); filter: brightness(1.08); }
+button.primary, .btn.primary, .btn.hot { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); }
+button.primary:hover, .btn.primary:hover, .btn.hot:hover { background: var(--accent-btn); filter: brightness(1.08); }
 button.ghost, .btn.ghost, button.act, button.link { background: none; border-color: transparent; color: var(--accent); padding: 4px 8px; }
 button.ghost:hover, button.act:hover, button.link:hover { background: var(--accent-bg); }
 button.tiny, .btn.small, .btn.tiny { font-size: var(--fs-1); padding: 3px 10px; }
@@ -185,7 +187,7 @@ a svg.ic { margin-left: 2px; opacity: .8; }
 .menu .sheet .confirm { padding: 6px 10px; flex-wrap: wrap; max-width: 340px; line-height: 1.35; }
 .menu .sheet .confirm > span { flex: 1 1 100%; }
 .menu .sheet .confirm button { width: auto; border: 1px solid var(--line); padding: 3px 10px; }
-.menu .sheet .confirm button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.menu .sheet .confirm button.primary { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); }
 
 /* Búsqueda en la barra */
 .bar input[type=search] { width: 220px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-2); }
@@ -203,7 +205,12 @@ html.movil :is(button, a, summary, label, input, select, textarea) { touch-actio
 html.app .bar { padding-top: max(8px, env(safe-area-inset-top)); }
 /* La escala de letra de iOS (13 · 15 · 17 · 19 · 22 · 28), en un solo lugar: todas las pantallas
    del teléfono la heredan (antes, 12-15 px de escritorio; docs/16). */
-html.movil { --fs-1: 13px; --fs-2: 15px; --fs-3: 17px; --fs-4: 19px; --fs-5: 22px; --fs-6: 28px; }
+html.movil { --fs-1: .765rem; --fs-2: .882rem; --fs-3: 1rem; --fs-4: 1.118rem; --fs-5: 1.294rem; --fs-6: 1.647rem; }
+/* El tamaño de letra del iPhone (Ajustes › Pantalla y brillo › Tamaño del texto) manda (Fase 4): la
+   letra base es la del sistema (-apple-system-body: 17 px con el tamaño normal) y todo lo del
+   teléfono va en rem, así que crece o encoge con él. Fuera de iOS, 17 px. Fijos, como en iOS: las
+   etiquetas de las pestañas de abajo y el número de avisos. */
+html.movil { font-size: 17px; font: -apple-system-body; }
 /* Al tocar se nota (iOS): los botones se aclaran y las filas se sombrean. */
 html.movil :is(button, .btn, summary, a):active { opacity: .55; transition: none; }
 /* El menú "•••" es una hoja que sube desde abajo, sobre la página atenuada; tocar fuera la
@@ -213,9 +220,9 @@ html.movil .menu[open]::before { content: ""; position: fixed; inset: 0; backgro
    abajo, que si no tapaban la última opción y se llevaban el toque. */
 html.movil .bar:has(.menu[open]) { z-index: 100; }
 html.movil .menu[open] > .sheet { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; z-index: 91; border-radius: 16px; padding: 8px; max-height: 75vh; overflow-y: auto; }
-html.movil .menu .sheet :is(button, a) { font-size: 17px; padding: 12px 14px; border-radius: 10px; }
+html.movil .menu .sheet :is(button, a) { font-size: 1rem; padding: 12px 14px; border-radius: 10px; }
 html.movil .menu .sheet .segmented button { padding: 8px 14px; }
-html.movil .menu .sheet .segmented button.on { background: var(--accent); color: var(--accent-ink); }
+html.movil .menu .sheet .segmented button.on { background: var(--accent-btn); color: var(--accent-ink); }
 @media (pointer: coarse) {
   /* Safari amplía la página al tocar un campo con letra de menos de 16 px. */
   input, select, textarea { font-size: 16px !important; }
@@ -246,3 +253,9 @@ html.movil[data-dir="atras"]::view-transition-old(root) { animation-name: byu-sa
 @media (prefers-reduced-motion: reduce) {
   html.movil::view-transition-old(root), html.movil::view-transition-new(root) { animation: none; }
 }
+
+/* Esperas que se ven (teléfono, Fase 4; plataforma.js marca .cargando): bajo el aviso, tres líneas
+   grises que laten donde va a aparecer el contenido, como en las apps del iPhone. */
+html.movil .wait.cargando::after { content: ""; display: block; height: 56px; margin-top: 12px; border-radius: 6px; background: linear-gradient(var(--fill) 0 0) 0 0 / 100% 12px no-repeat, linear-gradient(var(--fill) 0 0) 0 22px / 92% 12px no-repeat, linear-gradient(var(--fill) 0 0) 0 44px / 62% 12px no-repeat; animation: byu-late 1.1s ease-in-out infinite alternate; }
+@keyframes byu-late { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { html.movil .wait.cargando::after { animation: none; } }
