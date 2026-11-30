@@ -527,15 +527,23 @@
     e.preventDefault();
     volverA(p);
   }, true);
-  // La lista recuerda dónde ibas: al irse se apunta la posición; al volver (si la pantalla se cargó
-  // otra vez) se recupera en cuanto su contenido llega a esa altura. Tocar la pantalla lo cancela.
+  // La lista recuerda dónde ibas. La posición se apunta mientras estás en la pantalla y se congela
+  // al irte: lo que pase después (la transición, Safari subiéndola al mostrarla de nuevo) no la
+  // pisa. Al volver se recupera: si iOS muestra la pantalla guardada tal cual (bfcache), en el acto
+  // (con la restauración "manual", Safari la dejaba arriba: 30-11, en el iPhone); si la cargó otra
+  // vez, en cuanto su contenido llega a esa altura. Tocar la pantalla lo cancela.
   const claveScroll = () => 'byu-scroll:' + location.pathname + location.search;
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  addEventListener('pagehide', () => { try { sessionStorage.setItem(claveScroll(), String(Math.round(scrollY))); } catch { /* sin almacén */ } });
-  if (volviendo) addEventListener('DOMContentLoaded', () => {
-    let y = 0;
-    try { y = +sessionStorage.getItem(claveScroll()) || 0; } catch { /* sin almacén */ }
-    if (y <= 0) return;
+  let ultimaPos = 0;
+  let fuera = false;
+  addEventListener('scroll', () => { if (!fuera) ultimaPos = Math.max(0, Math.round(scrollY)); }, { passive: true });
+  addEventListener('pagehide', () => {
+    if (!fuera) ultimaPos = Math.max(0, Math.round(scrollY)); // donde está al irse (el aviso de desplazamiento puede no haber llegado)
+    fuera = true;
+    try { sessionStorage.setItem(claveScroll(), String(ultimaPos)); } catch { /* sin almacén */ }
+  });
+  const recuperarScroll = (y) => {
+    if (!(y > 0)) return;
     let hecho = false;
     const ro = new ResizeObserver(() => intentar());
     const parar = () => { hecho = true; ro.disconnect(); };
@@ -544,7 +552,9 @@
     addEventListener('touchstart', parar, { once: true, passive: true });
     setTimeout(() => intentar(true), 2500);
     intentar();
-  });
+  };
+  if (volviendo) addEventListener('DOMContentLoaded', () => { let y = 0; try { y = +sessionStorage.getItem(claveScroll()) || 0; } catch { /* sin almacén */ } recuperarScroll(y); });
+  addEventListener('pageshow', (e) => { if (!e.persisted) return; const y = ultimaPos; fuera = false; recuperarScroll(y); });
 
   // ---------- Abrir pantallas: en la misma app ----------
   // En la extensión cada tarea se abre en otra pestaña. En el iPhone eso falla: Safari bloquea
