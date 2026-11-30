@@ -712,3 +712,12 @@ html.movil body.lector .fin-lectura button { width: 100%; max-width: 420px; min-
 .jg .jg-op .jg-txt { min-width: 0; overflow-wrap: anywhere; }
 /* Una ficha con una frase larga baja de línea dentro de su botón (antes ensanchaba la pantalla). */
 .jg .jg-chip { white-space: normal; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+
+/* Pulido, segunda pasada (30-11). En el teléfono: los "Rehacer" de las cabeceras van al menú •••
+   (view.js); quitar un material (×) queda para la computadora; en una lectura, "Marcar como leída"
+   va solo al final de lo que se lee (lector.js), no también arriba. */
+html.movil :is(#brief-redo, #mat-redo, #short-redo, #lead-redo) { display: none; }
+html.movil .materials .drop[data-drop] { display: none; }
+html.movil body.lector #brief .orig:has(#read-slot) { display: none; }
+.materials .row .preparando { color: var(--soft); background: none; }
+.materials .row .preparando.mal { color: var(--warn); white-space: normal; }

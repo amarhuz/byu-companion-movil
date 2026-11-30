@@ -72,9 +72,12 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
   const reads = list.filter((m) => m.kind !== 'plantilla' && m.kind !== 'ejemplo' && m.kind !== 'archivo' && !(inKids.has(normUrl(m.url)) && !m.children?.length && !m.choice));
   // La lectura elegida, la primera.
   reads.sort((a, b) => (b.choice ? 1 : 0) - (a.choice ? 1 : 0));
-  const saveBtn = (m) => { const id = saved.get(normUrl(m.url)); return id ? `<a class="btn saved" href="view.html?id=${encodeURIComponent(id)}&desde=${encodeURIComponent(S.data.id)}" target="_blank" rel="noreferrer">✓ En la memoria</a>` : `<button data-save="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title)}">+ Guardar</button>`; };
+  // Tocar una lectura la abre aquí, en español, con sus Destacados y su versión corta (30-11,
+  // pulido): si aún no está guardada, se guarda al tocarla (antes, "+ Guardar" y luego "✓ En la
+  // memoria" para abrirla; el título llevaba a la página en inglés). El original, en su menú •••.
+  const leer = (m) => { const id = saved.get(normUrl(m.url)); return id ? `<a href="view.html?id=${encodeURIComponent(id)}&desde=${encodeURIComponent(S.data.id)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>` : `<a href="${escapeHtml(m.url)}" data-leer="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>`; };
   const fileRow = (m, i) => `<li>
-    <div class="row"><span class="tag ${m.kind}">${KIND_ES[m.kind] || m.kind}</span>${m.kind === 'adjunto' ? `<b class="ttl">${escapeHtml(m.title)}</b>` : `<a href="${escapeHtml(m.download || m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>`}${m.size ? `<span class="tag">${(m.size / 1024).toFixed(0)} KB</span>` : ''}${m.error ? '<span class="tag">no se pudo leer</span>' : ''}${m.text ? `<button data-show="${i}">Ver</button>` : ''}${m.kind === 'adjunto' ? `<button class="drop" data-remove="${escapeHtml(m.url)}" aria-label="Quitar el archivo">${icon('close')}</button>` : ''}</div>
+    <div class="row"><span class="tag ${m.kind}">${KIND_ES[m.kind] || m.kind}</span>${m.kind === 'adjunto' ? `<b class="ttl">${escapeHtml(m.title)}</b>` : `<a href="${escapeHtml(m.download || m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>`}${m.error ? '<span class="tag">no se pudo leer</span>' : ''}${m.text ? `<button data-show="${i}">Ver</button>` : ''}${m.kind === 'adjunto' ? `<button class="drop" data-remove="${escapeHtml(m.url)}" aria-label="Quitar el archivo">${icon('close')}</button>` : ''}</div>
     ${m.text ? `<div class="body" data-body="${i}" hidden></div>` : ''}</li>`;
   const labelOf = (m) => m.choice ? 'elegida' : m.prep ? 'preparación' : m.children?.length ? 'índice' : m.label ? m.label.toLowerCase() : (KIND_ES[m.kind] || m.kind);
   // Se puede guardar como lectura todo lo que tiene texto legible (tambien un documento de
@@ -85,8 +88,8 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
   // simulacro y desarrollo). Las paginas del modulo vuelven a "Otras paginas".
   const dropBtn = (m) => `<button class="drop" data-drop="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title || '')}" aria-label="Quitar del material">${icon('close')}</button>`;
   const readRow = (m) => `<li>
-    <div class="row"><span class="tag ${m.kind} ${escapeHtml(labelOf(m))}">${escapeHtml(labelOf(m))}</span><a href="${escapeHtml(m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>${where(m)}${m.children?.length || !savable(m) ? '' : saveBtn(m)}${dropBtn(m)}</div>
-    ${m.children?.length ? `<details class="kids" data-url="${escapeHtml(normUrl(m.url))}" ${openKids.has(normUrl(m.url)) ? 'open' : ''}><summary>${m.prep ? 'Te manda a' : m.children.length + ' lecturas dentro'}</summary><ul>${m.children.map((c) => `<li><div class="row">${c.label ? `<span class="tag ${escapeHtml(c.label.toLowerCase())}">${escapeHtml(c.label.toLowerCase())}</span>` : ''}<a href="${escapeHtml(c.url)}" target="_blank" rel="noreferrer">${escapeHtml(c.title)}</a>${saveBtn(c)}${dropBtn(c)}</div></li>`).join('')}</ul></details>` : ''}</li>`;
+    <div class="row"><span class="tag ${m.kind} ${escapeHtml(labelOf(m))}">${escapeHtml(labelOf(m))}</span>${m.children?.length || !savable(m) ? `<a href="${escapeHtml(m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>` : leer(m)}${where(m)}${dropBtn(m)}</div>
+    ${m.children?.length ? `<details class="kids" data-url="${escapeHtml(normUrl(m.url))}" ${openKids.has(normUrl(m.url)) ? 'open' : ''}><summary>${m.prep ? 'Te manda a' : m.children.length + ' lecturas dentro'}</summary><ul>${m.children.map((c) => `<li><div class="row">${c.label ? `<span class="tag ${escapeHtml(c.label.toLowerCase())}">${escapeHtml(c.label.toLowerCase())}</span>` : ''}${leer(c)}${dropBtn(c)}</div></li>`).join('')}</ul></details>` : ''}</li>`;
   // El indice de "Ver" es el de la lista completa (S.data.materials), que es donde busca el visor.
   const items = [...files.map((m) => fileRow(m, S.data.materials.indexOf(m))), ...reads.map(readRow)].join('');
   // Más material: lo complementario de la tarea y las demas paginas del modulo, a un clic.
@@ -109,7 +112,9 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
   // Si algo no se pudo leer (modulo, una pagina), se dice y se ofrece reintentar: no es lo
   // mismo "no enlaza nada" que "no se pudo leer".
   const partial = S.data.materialsPartial ? `<p class="wait partial">No se pudo leer todo el material (${escapeHtml((S.data.materialsErrors || []).map((e) => e.split(':')[0]).join(', '))}). <button class="ghost" id="mat-retry">Reintentar</button></p>` : '';
-  box.innerHTML = `<h2>${title} ${redo}</h2>${partial}${items ? `<ul>${items}</ul>` : partial ? '' : '<p class="wait">La tarea no enlaza a ningún material.</p>'}${week}`;
+  // Sin nada que mostrar, la tarjeta no aparece (un recuadro que dice que no hay nada sobra).
+  if (!items && !partial && !week) { box.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = `<h2>${title} ${redo}</h2>${partial}${items ? `<ul>${items}</ul>` : ''}${week}`;
   noteIfStale();
   const again = () => (onRedo ? onRedo() : renderMaterials(true));
   $('#mat-redo')?.addEventListener('click', again);
@@ -123,15 +128,26 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
       if (!body.hidden && !body.innerHTML) await showMaterial(i, body);
     });
   }
-  // Guardar no abre nada: la lectura se guarda en segundo plano y el boton pasa a "En la
-  // memoria"; ese si abre. Asi se guardan cinco seguidas sin salir de aqui.
-  for (const b of box.querySelectorAll('[data-save]')) {
-    b.addEventListener('click', async () => {
-      b.disabled = true; b.textContent = 'Guardando…';
+  // Una lectura sin guardar: se guarda al tocarla y se abre. Si el navegador no deja abrir la
+  // pestaña (tardó), queda lista: otro toque la abre.
+  for (const a of box.querySelectorAll('[data-leer]')) {
+    a.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (a.classList.contains('busy')) return;
+      a.classList.add('busy');
+      const row = a.closest('.row');
+      row?.insertAdjacentHTML('beforeend', '<span class="tag preparando">Preparando…</span>');
       try {
-        await saveReading(b.dataset.save, b.dataset.title);
+        const id = await saveReading(a.dataset.leer, a.dataset.title);
+        window.open(`view.html?id=${encodeURIComponent(id)}&desde=${encodeURIComponent(S.data.id)}`, '_blank');
         renderMaterials(false, title, onRedo);
-      } catch (err) { b.disabled = false; b.textContent = '+ Guardar'; note('No se pudo guardar: ' + humanError(err)); }
+      } catch (err) {
+        // El aviso, en la propia fila (arriba de la página no se ve).
+        a.classList.remove('busy');
+        const t = row?.querySelector('.preparando');
+        if (t) { t.textContent = 'No se pudo abrir: ' + humanError(err); t.classList.add('mal'); setTimeout(() => t.remove(), 6000); }
+        else note('No se pudo abrir: ' + humanError(err));
+      }
     });
   }
   // Un adjunto se quita del todo (es suyo; no hay "por si acaso").

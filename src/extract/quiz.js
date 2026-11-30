@@ -18,7 +18,7 @@ export async function renderQuizBrief(force = false) {
   const ficha = [['Preguntas', meta('Preguntas')], ['Puntos', meta('Puntos')], ['Intentos', meta('Intentos permitidos')], ['Tiempo', meta('Tiempo límite')]]
     .filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `<span><b>${k}:</b> ${escapeHtml(v)}</span>`).join('');
   const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>${dueLine()}${ficha ? `<p class="ficha">${ficha}</p>` : ''}`;
-  const foot = `<p class="orig"><a class="btn" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Abrir el cuestionario en Canvas ${icon('external')}</a></p>`;
+  const foot = ''; // ir al cuestionario, al final del simulacro (30-11): primero se estudia y se prueba
   if (S.data.briefing && S.data.briefingKind !== 'quiz') force = true; // hecho con otro molde
   if (S.data.briefing && !force) {
     box.innerHTML = head + quizBriefHtml(S.data.briefing) + foot;
@@ -64,6 +64,8 @@ export function quizBriefHtml(text) {
 // En espanol: lo que se comprueba es lo aprendido, no el ingles. El ingles (el idioma del
 // quiz real) queda a un clic.
 let mockLang = 'es';
+// El paso final: hacer el quiz en Canvas. Destacado cuando el simulacro ya está comprobado.
+const irAlQuiz = (principal = false) => `<a class="btn${principal ? ' primary' : ''}" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Ir al cuestionario en Canvas ${icon('external')}</a>`;
 export function renderMock() {
   const box = $('#mock');
   if (!box) return;
@@ -73,7 +75,7 @@ export function renderMock() {
   const head = `<h2>Simulacro ${m ? '<button class="act" id="mock-redo">Otro</button>' : ''}${lang}</h2>`;
   const t = (o) => (mockLang === 'es' ? (o.es || o.en) : o.en);
   if (!m) {
-    box.innerHTML = head + '<p class="hint">Cinco preguntas del mismo tipo que el quiz, sacadas de la lección. Para saber si ya puedes hacerlo sin releer todo.</p><p class="btns"><button class="primary" id="mock-go">Hacer el simulacro</button></p>';
+    box.innerHTML = head + `<p class="hint">Cinco preguntas como las del quiz, para ver si ya estás listo.</p><p class="btns"><button class="primary" id="mock-go">Hacer el simulacro</button>${irAlQuiz()}</p>`;
     $('#mock-go').addEventListener('click', () => makeMock());
     return;
   }
@@ -93,7 +95,7 @@ export function renderMock() {
     const right = m.preguntas.filter((p, i) => answers[i] === p.correcta).length;
     verdict = `<p class="verdict ${right >= 4 ? 'ok' : 'bad'}"><b>${right} de ${m.preguntas.length}.</b> ${right >= 4 ? 'Listo para el quiz.' : right === 3 ? 'Casi: repasa lo que fallaste y ve.' : 'Conviene repasar la lección antes.'}</p>`;
   }
-  box.innerHTML = head + q + (checked ? verdict : '<p class="btns"><button class="primary" id="mock-check">Comprobar</button></p>');
+  box.innerHTML = head + q + (checked ? verdict + `<p class="btns">${irAlQuiz(true)}</p>` : `<p class="btns"><button class="primary" id="mock-check">Comprobar</button>${irAlQuiz()}</p>`);
   $('#mock-redo')?.addEventListener('click', () => makeMock());
   for (const b of box.querySelectorAll('[data-mlang]')) b.addEventListener('click', () => { mockLang = b.dataset.mlang; renderMock(); });
   for (const r of box.querySelectorAll('input[type=radio]')) r.addEventListener('change', () => { m.respuestas = m.respuestas || {}; m.respuestas[Number(r.name.slice(1))] = Number(r.value); updateExtract(S.data.id, { mock: m }); });

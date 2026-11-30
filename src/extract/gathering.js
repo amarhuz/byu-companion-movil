@@ -25,10 +25,13 @@ export async function renderGatheringBrief(force = false) {
   const box = $('#brief');
   box.hidden = false;
   const due = ((S.data.meta || []).find(([k]) => k === 'Entrega') || [])[1];
-  const status = S.todoStatus?.done ? '<span class="ok">asistencia reportada</span>' : 'asistencia pendiente de reportar';
   const agendaM = agendaMaterial();
-  const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>${due ? `<p class="due ${S.todoStatus?.done ? 'ok' : ''}">Reportar asistencia antes de: ${escapeHtml(due)} · ${status}</p>` : ''}`;
-  const foot = `<p class="orig split"><button class="ghost" id="lead-go">${S.data.leadBrief ? 'Ver la guía para dirigir' : 'Voy a dirigir la reunión'}</button><span><a class="btn hot" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Reportar asistencia en Canvas ${icon('external')}</a>${agendaM ? ` <a class="btn" href="${escapeHtml(agendaM.url)}" target="_blank" rel="noreferrer">Agenda ${icon('external')}</a>` : ''}</span></p>`;
+  // Corta (30-11): "Asistencia: repórtala antes del mié 2 dic, 18:59" o "Asistencia reportada".
+  const raw = S.data.due ? Date.parse(S.data.due) : NaN;
+  const cuando = isNaN(raw) ? escapeHtml(due || '') : 'del ' + new Date(raw).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>${due ? `<p class="due ${S.todoStatus?.done ? 'ok' : ''}">${S.todoStatus?.done ? 'Asistencia reportada' : `Asistencia: repórtala antes ${cuando}`}</p>` : ''}`;
+  // Reportar es lo que hay que hacer (destacado mientras falte); la agenda y dirigir, al lado.
+  const foot = `<p class="orig split"><span><a class="btn${S.todoStatus?.done ? '' : ' hot'}" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Reportar asistencia ${icon('external')}</a>${agendaM ? ` <a class="btn" href="${escapeHtml(agendaM.url)}" target="_blank" rel="noreferrer">Agenda ${icon('external')}</a>` : ''}</span><button class="ghost" id="lead-go">${S.data.leadBrief ? 'Ver la guía para dirigir' : 'Voy a dirigir la reunión'}</button></p>`;
   if (S.data.briefing && (S.data.briefingKind !== 'gathering' || gatheringBriefStale(S.data))) force = true;
   if (S.data.briefing && !force) {
     box.innerHTML = head + gatheringBriefHtml(S.data.briefing) + foot;

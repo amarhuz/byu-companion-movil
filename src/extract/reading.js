@@ -29,8 +29,9 @@ export async function renderReadingBrief(force = false) {
   const tr = S.data.transcript;
   const talk = tr ? `<p class="talk">Devocional: <strong>“${escapeHtml(cleanTalkTitle(tr.title))}”</strong>${tr.speaker ? ' — ' + escapeHtml(cleanSpeaker(tr.speaker)) : ''}</p>` : '';
   const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>${talk}`;
-  // El boton de "leida" vive aqui, a la vista, y no arriba en la barra donde se olvida.
-  const foot = `<p class="orig split"><span id="read-slot"></span><span><a class="btn" href="${escapeHtml(S.data.lessonUrl || S.data.url)}" target="_blank" rel="noreferrer">Leer el original ${icon('external')}</a>${S.data.transcript ? ` <a class="btn" href="${escapeHtml(S.data.transcript.url)}" target="_blank" rel="noreferrer">Ver el discurso ${icon('external')}</a>` : ''}</span></p>`;
+  // El boton de "leida" vive aqui, a la vista, y no arriba en la barra donde se olvida. El original
+  // y el discurso, en el menú ••• (30-11): aquí eran dos botones más que casi nunca se usan.
+  const foot = '<p class="orig split"><span id="read-slot"></span></p>';
   if (S.data.briefing && S.data.briefingKind !== 'reading') force = true; // hecho con otro molde
   if (S.data.briefing && !force) {
     const b = readingBriefParse(S.data.briefing);

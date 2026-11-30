@@ -90,8 +90,21 @@ async function init() {
   $('#doc-title').textContent = S.data.title || 'Tarea';
   $('#doc-link').textContent = S.data.url || '';
   $('#doc-link').href = S.data.url || '#';
+  // En el teléfono, los "Rehacer" de las tarjetas van al menú ••• (30-11, pulido): se usan poco y en
+  // cada cabecera eran ruido. Se listan al abrirlo, los de lo que se ve en ese momento.
+  const REHACER = { 'brief-redo': 'Rehacer Destacados', 'mat-redo': 'Rehacer el material', 'short-redo': 'Rehacer la versión corta', 'lead-redo': 'Rehacer la guía para dirigir' };
+  $('#menu').addEventListener('toggle', () => {
+    const box = $('#menu-rehacer');
+    if (!$('#menu').open || !box) return;
+    const vis = Object.keys(REHACER).map((id) => document.getElementById(id)).filter((b) => b?.closest('.card')?.offsetParent);
+    box.innerHTML = vis.map((b) => `<button data-rehacer="${b.id}">${REHACER[b.id]}</button>`).join('') + (vis.length ? '<hr />' : '');
+    for (const x of box.querySelectorAll('[data-rehacer]')) x.addEventListener('click', () => { $('#menu').open = false; document.getElementById(x.dataset.rehacer)?.click(); });
+  });
   // El enlace a la página original, en el menú (salía en la ficha de datos del texto, quitada el 30-11).
-  if (/^https?:/.test(S.data.url || '')) { const o = $('#open-canvas'); o.href = S.data.url; o.hidden = false; if (!/instructure\.com/.test(S.data.url)) o.textContent = 'Abrir el original'; }
+  // En una lectura, la lección de verdad (la del Resource Center) si la hay; en un devocional, también el discurso.
+  const original = S.data.lessonUrl || S.data.url || '';
+  if (/^https?:/.test(original)) { const o = $('#open-canvas'); o.href = original; o.hidden = false; if (!/instructure\.com/.test(original)) o.textContent = 'Abrir el original'; }
+  if (S.data.transcript?.url) { const t = $('#open-talk'); t.href = S.data.transcript.url; t.hidden = false; }
   wire();
   $('#reset-page')?.addEventListener('click', resetPage);
   render();
@@ -122,6 +135,8 @@ async function init() {
   }
   if (S.data.kind === 'Anuncio') {
     // Anuncio de la instructora: se transcriben sus videos y se dice si vale la pena verlos.
+    // El anuncio entero, plegado y en español (30-11): Destacados ya dice lo que importa.
+    plegarTexto('Anuncio completo');
     await ensureVideoTranscripts();
     renderAnnouncementBrief();
     return;
@@ -133,30 +148,7 @@ async function init() {
   // quiere hacerlo; entonces se abre la vista completa que le toque.
   if (S.data.opcional && !S.data.tramite && !S.data.showFull) { renderOpcional(); return; }
   // En una tarea el enunciado original va plegado: lo que hace falta esta en Destacados.
-  if (OUTLINE_KINDS.has(S.data.kind) && !S.data.tramite && !S.data.opcional) {
-    const fold = $('#docfold');
-    fold.hidden = false;
-    $('#menu-lang').hidden = true; // el idioma del enunciado va en la cabecera de su sección
-    // Se lee en español (Daniel, 30-11); Inglés, en la cabecera de la sección. Se traduce al
-    // abrirlo, no antes: casi siempre ya está hecho (la computadora lo deja traducido con lo de
-    // la semana) y, si no, en la computadora es gratis.
-    S.lang = 'es';
-    for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === S.lang);
-    // El texto va dentro de la sección: así su cabecera (con el idioma) se queda arriba mientras se
-    // lee, justo debajo de la barra del título (--barra: su alto).
-    fold.append($('#out'));
-    const alto = () => document.documentElement.style.setProperty('--barra', Math.round($('.bar').getBoundingClientRect().height) + 'px');
-    alto(); window.addEventListener('resize', alto);
-    const sync = async () => {
-      $('#out').hidden = !fold.open;
-      if (!fold.open || S.lang === 'en' || S.esUnits) return;
-      $('#out').innerHTML = '<p class="wait">Traduciendo…</p>';
-      if (!(await translateAll())) { S.lang = 'en'; for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === 'en'); }
-      render();
-    };
-    fold.addEventListener('toggle', sync);
-    sync();
-  }
+  if (OUTLINE_KINDS.has(S.data.kind) && !S.data.tramite && !S.data.opcional) plegarTexto('Enunciado original');
   const isTask = OUTLINE_KINDS.has(S.data.kind) && !S.data.tramite && !S.data.opcional;
   if (isTask) { prep('material', S.data.materials && !S.data.materialsPartial ? 'done' : 'now'); prep('Destacados', S.data.briefing && S.data.briefingKind === 'task' ? 'done' : 'wait'); prep('preguntas', S.data.preguntas ? 'done' : 'wait'); }
   if (TASK_KINDS.has(S.data.kind)) await renderMaterials();
@@ -208,4 +200,32 @@ export async function refreshRubric() {
       await updateExtract(S.data.id, { rubric: S.data.rubric, rubricEs: null });
     }
   } catch (err) { console.warn('[BYU Companion] rubrica:', err?.message); }
+}
+
+// El texto original, plegado al final (en una tarea, "Enunciado original"; en un anuncio, "Anuncio
+// completo"): lo que hace falta ya está en Destacados.
+function plegarTexto(etiqueta) {
+  const fold = $('#docfold');
+  fold.querySelector('summary > span').textContent = etiqueta;
+  fold.hidden = false;
+  $('#menu-lang').hidden = true; // el idioma del enunciado va en la cabecera de su sección
+  // Se lee en español (Daniel, 30-11); Inglés, en la cabecera de la sección. Se traduce al
+  // abrirlo, no antes: casi siempre ya está hecho (la computadora lo deja traducido con lo de
+  // la semana) y, si no, en la computadora es gratis.
+  S.lang = 'es';
+  for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === S.lang);
+  // El texto va dentro de la sección: así su cabecera (con el idioma) se queda arriba mientras se
+  // lee, justo debajo de la barra del título (--barra: su alto).
+  fold.append($('#out'));
+  const alto = () => document.documentElement.style.setProperty('--barra', Math.round($('.bar').getBoundingClientRect().height) + 'px');
+  alto(); window.addEventListener('resize', alto);
+  const sync = async () => {
+    $('#out').hidden = !fold.open;
+    if (!fold.open || S.lang === 'en' || S.esUnits) return;
+    $('#out').innerHTML = '<p class="wait">Traduciendo…</p>';
+    if (!(await translateAll())) { S.lang = 'en'; for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === 'en'); }
+    render();
+  };
+  fold.addEventListener('toggle', sync);
+  sync();
 }

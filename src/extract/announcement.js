@@ -31,7 +31,7 @@ export async function renderAnnouncementBrief(force = false) {
   box.hidden = false;
   const failed = (S.data.videos || []).filter((v) => v.failed);
   const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>${failed.length ? `<p class="wait">No se pudo transcribir: ${failed.map((v) => escapeHtml(v.title || 'video') + ' (' + escapeHtml(v.failed) + ')').join(', ')}. <button class="ghost" id="vid-retry">Reintentar</button></p>` : ''}`;
-  const foot = `<p class="orig split"><span id="read-slot"></span><span><a class="btn" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Ver en Canvas ${icon('external')}</a></span></p>`;
+  const foot = '<p class="orig split"><span id="read-slot"></span></p>'; // "Abrir en Canvas", en el menú •••
   const wire = () => {
     $('#brief-redo').addEventListener('click', () => renderAnnouncementBrief(true));
     $('#vid-retry')?.addEventListener('click', async () => { for (const v of S.data.videos) delete v.failed; await ensureVideoTranscripts(); renderAnnouncementBrief(true); });
