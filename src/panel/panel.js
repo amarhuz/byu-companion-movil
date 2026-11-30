@@ -564,7 +564,8 @@ function renderCourses() {
   // Modulos del curso y correo institucional, en el menu. Con un solo curso no hace falta
   // nombrarlo; con varios, un enlace por curso (o solo el filtrado).
   const modules = (name) => `<a href="${origin}/courses/${ids.get(name)}/modules" target="_blank" rel="noreferrer">${names.length < 2 ? 'Módulos del curso' : 'Módulos · ' + esc(shortCourse(name))} ${icon('external')}</a>`;
-  const mail = `<a href="https://outlook.office365.com/mail/" target="_blank" rel="noreferrer">Correo institucional ${icon('external')}</a>`;
+  // El correo institucional, solo en la computadora: en el teléfono no se usa (Daniel, 30-11).
+  const mail = `<a class="solo-extension" href="https://outlook.office365.com/mail/" target="_blank" rel="noreferrer">Correo institucional ${icon('external')}</a>`;
   $('#menu-links').innerHTML = (courseFilter ? [courseFilter] : names).map(modules).join('') + mail;
   // El filtro por curso solo tiene sentido con dos o mas.
   if (names.length < 2) { $('#courses').innerHTML = ''; return; }

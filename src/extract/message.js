@@ -45,8 +45,8 @@ export async function renderMessage(id) {
   box.hidden = false;
   const key = 'msg:' + id;
   const marks = (await chrome.storage.local.get('readMarks')).readMarks || {};
-  box.innerHTML = `<h2>Mensaje</h2>` + conv.messages.map((m, k) => `<div class="cm"><div class="who">${escapeHtml(m.by)}${m.at ? ' · ' + new Date(m.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div><p>${escapeHtml(es?.[k] || m.body)}</p>${es?.[k] ? `<details><summary>original</summary><p>${escapeHtml(m.body)}</p></details>` : ''}</div>`).join('')
-    + `<p class="orig split"><span><button id="msg-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Leído' : 'Marcar como leído'}</button></span><span><a class="btn" href="${escapeHtml(conv.url)}" target="_blank" rel="noreferrer">Ir al Inbox ${icon('external')}</a></span></p>`;
+  box.innerHTML = `<h2>Mensaje</h2>` + conv.messages.map((m, k) => `<div class="cm"><div class="who">${escapeHtml(m.by)}${m.at ? ' · ' + new Date(m.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div><p>${escapeHtml(es?.[k] || m.body)}</p>${es?.[k] ? `<details><summary>En inglés</summary><p>${escapeHtml(m.body)}</p></details>` : ''}</div>`).join('')
+    + `<p class="orig split"><span><button id="msg-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Leído' : 'Marcar como leído'}</button></span></p>`; // "Ir al Inbox", al final de la respuesta (30-11)
   $('#msg-seen').addEventListener('click', async () => {
     const m = (await chrome.storage.local.get('readMarks')).readMarks || {};
     if (m[key]) delete m[key]; else m[key] = Date.now();
@@ -69,12 +69,12 @@ function renderReply(conv) {
       <div class="stage" id="reply-es-stage" hidden>
         <div class="lab">En español, revísalo</div>
         <textarea class="es" id="reply-es"></textarea>
-        <div class="btns"><button class="primary" id="reply-trans">Traducir</button><button class="ghost tiny" id="reply-redo">rehacer</button><span class="st" id="reply-st2"></span></div>
+        <div class="btns"><button class="primary" id="reply-trans">Traducir</button><span class="st" id="reply-st2"></span></div>
       </div>
       <div class="stage" id="reply-out" hidden>
         <div class="lab">En inglés, listo para pegar</div>
         <textarea class="en" id="reply-en"></textarea>
-        <div class="btns"><button class="primary" id="reply-copy">Copiar</button><button class="ghost tiny" id="reply-retrans">rehacer traducción</button></div>
+        <div class="btns"><button class="primary" id="reply-copy">Copiar</button><a class="btn" href="${escapeHtml(conv.url)}" target="_blank" rel="noreferrer">Ir al Inbox ${icon('external')}</a></div>
       </div>
     </div>`;
   for (const ta of box.querySelectorAll('textarea')) { autosize(ta); ta.addEventListener('input', () => autosize(ta)); }
@@ -90,7 +90,7 @@ function renderReply(conv) {
       { kind: 'reply-draft', input: { subject: conv.subject, messages: conv.messages.slice(-4), notes, to: conv.messages.find((m) => !/molina/i.test(m.by))?.by || '' }, provider: heavyProvider(settings) },
       {
         onChunk: (t) => { es.value += t; autosize(es); },
-        onDone: (r) => { es.value = (r?.text ?? es.value).trim(); autosize(es); st.textContent = ''; $('#reply-go').disabled = false; es.focus(); },
+        onDone: (r) => { es.value = (r?.text ?? es.value).trim(); autosize(es); st.textContent = ''; const g = $('#reply-go'); g.disabled = false; g.textContent = 'Redactar de nuevo'; g.classList.remove('primary'); es.focus(); },
         onError: (e) => { st.textContent = 'No se pudo redactar: ' + humanError(e); $('#reply-go').disabled = false; }
       }
     );
@@ -105,15 +105,13 @@ function renderReply(conv) {
       { kind: 'draft-en', input: { part: 'mensaje al instructor', text }, provider: heavyProvider(settings) },
       {
         onChunk: (t) => { en.value += t; autosize(en); },
-        onDone: (r) => { en.value = (r?.text ?? en.value).trim(); autosize(en); st.textContent = ''; $('#reply-trans').disabled = false; en.focus(); },
+        onDone: (r) => { en.value = (r?.text ?? en.value).trim(); autosize(en); st.textContent = ''; const t = $('#reply-trans'); t.disabled = false; t.textContent = 'Traducir de nuevo'; t.classList.remove('primary'); en.focus(); },
         onError: (e) => { st.textContent = 'No se pudo traducir: ' + humanError(e); $('#reply-trans').disabled = false; }
       }
     );
   };
   $('#reply-go').addEventListener('click', draft);
-  $('#reply-redo').addEventListener('click', draft);
   $('#reply-trans').addEventListener('click', translate);
-  $('#reply-retrans').addEventListener('click', translate);
   $('#reply-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#reply-en').value); const b = $('#reply-copy'); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar'; }, 1400); }
     catch { note('No se pudo copiar; selecciona el texto y cópialo.'); }

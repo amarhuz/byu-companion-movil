@@ -18,7 +18,9 @@ export async function renderQuizBrief(force = false) {
   const ficha = [['Preguntas', meta('Preguntas')], ['Puntos', meta('Puntos')], ['Intentos', meta('Intentos permitidos')], ['Tiempo', meta('Tiempo límite')]]
     .filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `<span><b>${k}:</b> ${escapeHtml(v)}</span>`).join('');
   const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>${dueLine()}${ficha ? `<p class="ficha">${ficha}</p>` : ''}`;
-  const foot = ''; // ir al cuestionario, al final del simulacro (30-11): primero se estudia y se prueba
+  // Ir al cuestionario: al final del simulacro cuando está encendido (primero se estudia y se
+  // prueba); si no, aquí, como lo siguiente después de repasar.
+  const foot = SIMULACRO ? '' : `<p class="orig">${irAlQuiz(true)}</p>`;
   if (S.data.briefing && S.data.briefingKind !== 'quiz') force = true; // hecho con otro molde
   if (S.data.briefing && !force) {
     box.innerHTML = head + quizBriefHtml(S.data.briefing) + foot;
@@ -63,12 +65,16 @@ export function quizBriefHtml(text) {
 // Se guarda en el extracto (`mock`: { at, preguntas, respuestas }) para que al volver siga ahi.
 // En espanol: lo que se comprueba es lo aprendido, no el ingles. El ingles (el idioma del
 // quiz real) queda a un clic.
+// Apagado el 30-11 (Daniel): los quizzes tienen intentos ilimitados y no lo usaba. El código queda
+// tal cual; para volver a encenderlo, true.
+export const SIMULACRO = false;
 let mockLang = 'es';
 // El paso final: hacer el quiz en Canvas. Destacado cuando el simulacro ya está comprobado.
 const irAlQuiz = (principal = false) => `<a class="btn${principal ? ' primary' : ''}" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Ir al cuestionario en Canvas ${icon('external')}</a>`;
 export function renderMock() {
   const box = $('#mock');
   if (!box) return;
+  if (!SIMULACRO) { box.hidden = true; return; }
   box.hidden = false;
   const m = S.data.mock;
   const lang = m ? `<span class="segmented mocklang"><button data-mlang="es" class="${mockLang === 'es' ? 'on' : ''}">Español</button><button data-mlang="en" class="${mockLang === 'en' ? 'on' : ''}">Inglés</button></span>` : '';

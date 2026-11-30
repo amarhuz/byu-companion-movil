@@ -247,14 +247,30 @@
   }
 
   // La IA en flujo (el puerto 'byu-stream' de la extensión): providers/index.js, siempre a la nube.
+  // iOS corta la conexión si la app pasa a segundo plano o se bloquea la pantalla a mitad de una
+  // respuesta (30-11: "Rehacer la versión corta" de W06 se quedó en "Resumiendo la lección…" para
+  // siempre: la nube anotó "connection closed before message completed" y aquí nadie se enteró).
+  // Ahora: si estuvo oculta mientras esperaba, al volver se pide otra vez sola (una vez, sin repetir
+  // el texto ya llegado: solo cuenta el final); y si la IA no da señales en casi tres minutos (la
+  // nube corta a los 150 s), se dice en vez de esperar sin fin.
+  const SIN_SENALES = 170 * 1000;
   function puerto() {
     const msgL = new Set(), discL = new Set();
     let ctrl = null;
+    let motivo = '';         // por qué se cortó a propósito: 'usuario', 'volver' (reintentar) o 'mudo'
+    let enCurso = false;
+    let ocultaDesde = 0;     // si la app se fue a segundo plano con la respuesta en camino
     const emit = (m) => { for (const f of msgL) f(m); };
+    const alVolver = () => {
+      if (document.visibilityState === 'hidden') { if (enCurso && !ocultaDesde) ocultaDesde = Date.now(); return; }
+      if (enCurso && ocultaDesde && Date.now() - ocultaDesde > 3000) { motivo = 'volver'; ctrl?.abort(); }
+      ocultaDesde = 0;
+    };
+    document.addEventListener('visibilitychange', alVolver);
     return {
       onMessage: { addListener: (f) => msgL.add(f), removeListener: (f) => msgL.delete(f) },
       onDisconnect: { addListener: (f) => discL.add(f), removeListener: (f) => discL.delete(f) },
-      disconnect() { ctrl?.abort(); },
+      disconnect() { motivo = 'usuario'; ctrl?.abort(); document.removeEventListener('visibilitychange', alVolver); },
       async postMessage(req) {
         ctrl = new AbortController();
         // Transcribir el video de un anuncio baja el video entero: eso lo hace la computadora. El
@@ -264,15 +280,31 @@
           setTimeout(() => emit({ type: 'error', error: { code: 'movil-video', message: 'El teléfono no puede bajar el video: se transcribe al abrir el anuncio en la computadora.' } }), 0);
           return;
         }
-        try {
-          const [{ ai }, { reasoningFor }] = await Promise.all([import(RAIZ + 'src/providers/index.js'), import(RAIZ + 'src/core/prompts.js')]);
-          const s = await ajustes();
-          const cloud = { ...s.cloud, ...(req.model ? { model: req.model } : {}), reasoningEffort: reasoningFor(req.kind) };
-          const r = await ai(req.kind, req.input, { provider: 'cloud', config: { cloud }, signal: ctrl.signal, onChunk: (text) => emit({ type: 'chunk', text }) });
-          emit({ type: 'done', ...r });
-        } catch (err) {
-          if (err?.name !== 'AbortError') emit({ type: 'error', error: { code: err?.code || 'error', message: err?.message || String(err) } });
-        }
+        const [{ ai }, { reasoningFor }] = await Promise.all([import(RAIZ + 'src/providers/index.js'), import(RAIZ + 'src/core/prompts.js')]);
+        const s = await ajustes();
+        const cloud = { ...s.cloud, ...(req.model ? { model: req.model } : {}), reasoningEffort: reasoningFor(req.kind) };
+        const intentar = async (otraVez) => {
+          ctrl = new AbortController();
+          motivo = '';
+          enCurso = true;
+          ocultaDesde = document.visibilityState === 'hidden' ? Date.now() : 0;
+          let ultima = Date.now();
+          const vigia = setInterval(() => { if (Date.now() - ultima > SIN_SENALES && document.visibilityState === 'visible') { motivo = 'mudo'; ctrl.abort(); } }, 5000);
+          try {
+            // Al reintentar no se repite lo ya mostrado: se espera la respuesta entera.
+            const r = await ai(req.kind, req.input, { provider: 'cloud', config: { cloud }, signal: ctrl.signal, onChunk: (text) => { ultima = Date.now(); if (!otraVez) emit({ type: 'chunk', text }); } });
+            enCurso = false;
+            emit({ type: 'done', ...r });
+          } catch (err) {
+            enCurso = false;
+            const estuvoOculta = !!ocultaDesde;
+            if (motivo === 'usuario') return;
+            if (!otraVez && (motivo === 'volver' || (estuvoOculta && err?.name !== 'AbortError'))) return intentar(true);
+            if (motivo === 'mudo') { emit({ type: 'error', error: { code: 'sin-respuesta', message: 'La IA no respondió a tiempo. Vuelve a intentarlo.' } }); return; }
+            if (err?.name !== 'AbortError') emit({ type: 'error', error: { code: err?.code || 'error', message: err?.message || String(err) } });
+          } finally { clearInterval(vigia); }
+        };
+        try { await intentar(false); } catch (err) { emit({ type: 'error', error: { code: err?.code || 'error', message: err?.message || String(err) } }); }
       }
     };
   }
