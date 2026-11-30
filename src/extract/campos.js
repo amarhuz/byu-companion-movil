@@ -380,10 +380,13 @@ function readForm() {
 }
 // Editar abre la caja del campo (en español); Listo guarda y vuelve a mostrarlo como texto, con
 // el aviso de "falta traducirlo" si ya había inglés.
+let cerradoAl = 0; // el "Listo" del teclado cerró el campo: el toque que sigue no lo vuelve a abrir
 async function editarCampo(field) {
   if (!field) return;
   const b = field.querySelector('[data-edit]');
   if (field.classList.contains('editando')) {
+    // Corrigiendo desde la vista en inglés, se sigue en inglés (con el aviso de "falta traducirlo").
+    if (field.closest('.post.campos')?.dataset.lang === 'en') { try { sessionStorage.setItem('clang:' + S.data.id, 'en'); } catch { /* sin almacén */ } }
     clearTimeout(saveTimer); readForm();
     await updateExtract(S.data.id, { campos: S.data.campos });
     renderCampos(); renderRubric();
@@ -393,7 +396,8 @@ async function editarCampo(field) {
   field.classList.add('editando');
   if (b) b.textContent = 'Listo';
   const ta = field.querySelector(':scope > textarea');
-  if (ta) { autosize(ta, ta.classList.contains('inline') ? 38 : 64); ta.focus(); }
+  // El cursor, al final: al abrirse quedaba al principio y lo escrito se metía delante del texto.
+  if (ta) { autosize(ta, ta.classList.contains('inline') ? 38 : 64); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   else field.querySelector(':scope > select, :scope > .tblwrap td')?.focus();
 }
 
@@ -423,13 +427,19 @@ function textoDoc(v) {
   if (!t) return '<p class="vacio">—</p>';
   return t.split(/\n\s*\n/).map((p) => `<p>${conFalta(escapeHtml(p.trim())).replace(/\n/g, '<br>')}</p>`).join('');
 }
-const tablaDoc = (rows) => (rows?.length ? `<div class="tblwrap"><table><tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${conFalta(escapeHtml(x))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vacio">—</p>');
+const tablaDoc = (rows, f) => {
+  if (!rows?.length) return '<p class="vacio">—</p>';
+  const cab = f?.colNames?.length ? `<thead><tr>${f.colNames.slice(0, Math.max(...rows.map((r) => r.length))).map((n) => `<th>${escapeHtml(n)}</th>`).join('')}</tr></thead>` : '';
+  return `<div class="tblwrap"><table>${cab}<tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${conFalta(escapeHtml(x))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+};
 function docDe(f, c) {
-  const val = (lado) => (f.type === 'table' ? tablaDoc(c[lado]?.tablas?.[f.id]) : textoDoc(f.type === 'choice' ? valorCampo(f, c[lado]?.campos?.[f.id] || '') : c[lado]?.campos?.[f.id]));
+  const val = (lado) => (f.type === 'table' ? tablaDoc(c[lado]?.tablas?.[f.id], f) : textoDoc(f.type === 'choice' ? valorCampo(f, c[lado]?.campos?.[f.id] || '') : c[lado]?.campos?.[f.id]));
   const es = `<div class="fdoc es">${val('es')}</div>`;
   if (!c.en) return es;
   // Lo que cambió en español después de traducir se dice en la vista en inglés (se ve el inglés de antes).
-  const cambio = f.type === 'table' ? JSON.stringify(c.enSrc?.tablas?.[f.id] ?? null) !== JSON.stringify(c.es.tablas[f.id] ?? null) : (c.enSrc?.campos?.[f.id] ?? '') !== (c.es.campos[f.id] ?? '');
+  // Con la traducción al día, nada; sin la copia de lo traducido (tareas de antes de septiembre), no se
+  // sabe cuál cambió y no se marca ninguno (abajo ya dice "Traducir los cambios").
+  const cambio = !enFresh() && !!c.enSrc && (f.type === 'table' ? JSON.stringify(c.enSrc.tablas?.[f.id] ?? null) !== JSON.stringify(c.es.tablas[f.id] ?? null) : (c.enSrc.campos?.[f.id] ?? '') !== (c.es.campos[f.id] ?? ''));
   return es + `<div class="fdoc en">${cambio && f.type !== 'choice' ? '<p class="cambio">Cambió en español: falta traducirlo.</p>' : ''}${val('en')}</div>`;
 }
 const editBtn = (f) => `<button class="f-edit" data-edit="${f.id}">Editar</button>`;
@@ -492,8 +502,13 @@ export function wireCampos() {
     for (const x of document.querySelectorAll('[data-clang]')) x.classList.toggle('on', x === b);
     try { sessionStorage.setItem('clang:' + S.data.id, b.dataset.clang); } catch { /* sin almacén */ }
   });
-  for (const b of document.querySelectorAll('[data-edit]')) b.addEventListener('click', () => editarCampo(b.closest('.field')));
-  for (const d of document.querySelectorAll('.campos .fdoc')) d.addEventListener('click', (e) => { if (!e.target.closest('a')) editarCampo(d.closest('.field')); });
+  for (const b of document.querySelectorAll('[data-edit]')) b.addEventListener('click', () => { if (Date.now() - cerradoAl < 500) return; editarCampo(b.closest('.field')); });
+  // El "Listo" del teclado del iPhone también cierra el campo (el nuestro puede quedar arriba, fuera
+  // de la vista, en un campo largo). Pasar a otra celda de la misma tabla no lo cierra.
+  for (const el of document.querySelectorAll('.campos .field > textarea, .campos .field > select, .campos .field > .tblwrap td')) el.addEventListener('blur', () => {
+    const field = el.closest('.field');
+    setTimeout(() => { if (field.isConnected && field.classList.contains('editando') && !field.contains(document.activeElement)) { cerradoAl = Date.now(); editarCampo(field); } }, 250);
+  });
   $('#cam-tr')?.addEventListener('click', () => { markHint('campos'); translateCampos(enFresh()); });
   $('#cam-dl')?.addEventListener('click', downloadDoc);
   $('#cam-prev')?.addEventListener('click', () => { S.showPreview = !S.showPreview; renderCampos(); });

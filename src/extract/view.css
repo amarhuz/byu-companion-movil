@@ -658,3 +658,4 @@ html.movil .campos .field.editando > :is(textarea, select, .tblwrap) { margin-to
 html.movil .campos[data-lang="en"] .field.editando::after { content: "Se corrige en español; después, «Traducir los cambios»."; display: block; margin-top: 6px; font-size: 13px; color: var(--soft); }
 /* La vista "Ver cómo queda" sobra: la vista en inglés ya es lo que se entrega. */
 html.movil .campos :is(#cam-prev, .preview) { display: none; }
+html.movil .campos .fdoc th { border: 1px solid var(--line); padding: 5px 8px; background: var(--fill); text-align: left; font-weight: 600; }
