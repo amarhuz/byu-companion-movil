@@ -535,9 +535,13 @@ function readingShortPrompt({ title, markdown }) {
   markdown = withImageRefs(shortSource({ title, markdown }));
   // Un presupuesto en palabras, no una proporcion: con "un tercio" el modelo devolvia el
   // 60 % (medido en las lecturas reales de W03 y W04).
+  // 30-11 (Daniel): un cuarto del original y nunca más del 40 %. Con un tercio y la mitad salían
+  // cerca de la mitad (W02–W06: 38–59 %), largas de leer en el teléfono. Matemáticas sigue como
+  // estaba: conserva los ejercicios resueltos paso a paso, que preparan el Math Quiz.
   const words = cut(markdown, 40000).split(/\s+/).filter(Boolean).length;
-  const target = Math.max(150, Math.round(words / 3));
-  const max = Math.max(250, Math.round(words / 2));
+  const mates = /\bmath\b/i.test(String(title || '')) || (String(markdown).match(/\d\s*[-+×*\/÷=^]\s*\d/g) || []).length >= 80; // lecciones de W02–W06: 0–56 (fechas, horas); Math Prep: 104–349
+  const target = Math.max(150, Math.round(words * (mates ? 1 / 3 : 0.25)));
+  const max = Math.max(250, Math.round(words * (mates ? 0.5 : 0.4)));
   return [
     `Below is a reading from Daniel's course, titled "${clean(title)}" (Markdown).${talk ? ' It includes the full transcript of a devotional talk: condense the TALK (its message, stories and invitations), not the Canvas page around it.' : ''}`,
     `Write IN SPANISH a condensed version that he can read INSTEAD of the original and still learn everything it teaches. The original has about ${words} words: aim for ${target} words and NEVER exceed ${max} (count as you go; if you are running long, cut illustrative anecdotes and repeated ideas, never the model texts). Rules:`,
