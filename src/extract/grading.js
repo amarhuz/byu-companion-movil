@@ -304,7 +304,9 @@ export async function grade() {
 
 export function wire() {
   for (const b of document.querySelectorAll('[data-lang]')) {
-    b.addEventListener('click', async () => {
+    b.addEventListener('click', async (e) => {
+      // El de la cabecera del enunciado cambia el idioma, no pliega la sección.
+      if (b.closest('summary')) e.preventDefault();
       const want = b.dataset.lang;
       if (want !== 'en' && !S.esUnits && !(await translateAll())) return;
       S.lang = want;

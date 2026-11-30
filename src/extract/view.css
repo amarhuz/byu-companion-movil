@@ -429,6 +429,16 @@ button.busy::before { content: ''; position: absolute; left: 10px; top: 50%; wid
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin: 0 4px 0 2px; transition: transform var(--ease); }
 .fold[open] > summary::before { transform: rotate(45deg); }
+/* El idioma del enunciado, en su cabecera: aparece al abrirlo (por defecto, español). */
+.fold > summary .lang-fold { display: none; margin-left: auto; }
+.fold[open] > summary .lang-fold { display: inline-flex; }
+.fold[open] > summary { position: sticky; top: var(--barra, 0px); z-index: 1; }
+.fold > .doc { margin: 14px 0 24px; }
+/* Una dirección larga (el "Enlace:" del enunciado) no se puede partir y ensanchaba la página: en el
+   iPhone toda la página pasaba a 625 px y se veía corrida. Se parte donde haga falta; las tablas y
+   el código, no (se deslizan dentro de su caja). */
+.doc, .materials .mdbody { overflow-wrap: anywhere; }
+.doc :is(table, pre), .materials .mdbody :is(table, pre) { overflow-wrap: normal; }
 .card.done-fold > *:not(h2) { display: none; }
 .card.done-fold h2 { margin: 0; cursor: pointer; }
 .card.done-fold h2 .sum { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--soft); margin-left: 6px; }
@@ -583,3 +593,35 @@ html.movil body.pasos[data-paso="2"][data-juego] .avance-jg { display: block; ma
 .avance-jg .lbl { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; color: var(--soft); }
 .avance-jg .pista { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
 .avance-jg .pista i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--accent); transition: width .25s ease; }
+
+/* ---------- Material en el teléfono (30-11) ----------
+   En la computadora cada material es una fila. En el iPhone no cabía: títulos cortados
+   ("High-Quality…", "P…"), etiquetas deformadas en óvalos y botones diminutos. Aquí: el título
+   entero arriba (con la × al lado), debajo el tipo y los botones, todo con tamaño de dedo. */
+html.movil .materials li { padding: 12px 0; }
+html.movil .materials .row { flex-wrap: wrap; gap: 8px; align-items: center; }
+html.movil .materials .row > :is(a:not(.btn), .ttl) { order: 1; flex: 1 1 100%; white-space: normal; overflow: visible; overflow-wrap: anywhere; font-size: 17px; line-height: 1.3; }
+html.movil .materials .row:has(> .drop) > :is(a:not(.btn), .ttl) { flex-basis: calc(100% - 52px); }
+html.movil .materials .row > .drop { order: 2; flex: none; margin: -8px -10px -8px 0; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--soft); }
+html.movil .materials .row > .drop svg { width: 16px; height: 16px; }
+html.movil .materials .row > :is(.tag, .src) { order: 3; flex: none; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+html.movil .materials .row > :is(button:not(.drop), .btn) { order: 4; min-height: 36px; padding: 0 14px; font-size: 15px; border-radius: 10px; }
+/* Una lectura dentro de una preparación, y "Más material": un tirador cómodo y una línea a la
+   izquierda que dice que van dentro. */
+html.movil .materials :is(.kids, .others) > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 15px; }
+html.movil .materials .kids { margin: 4px 0 0; }
+html.movil .materials .kids > ul { margin: 2px 0 0 4px; padding-left: 12px; border-left: 2px solid var(--line-2); }
+html.movil .materials .kids li { padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+html.movil .materials .kids li:last-child { border-bottom: 0; }
+html.movil .materials .others > ul { list-style: none; padding-left: 0; }
+html.movil .materials .week li { display: block; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+html.movil .materials .week li:last-child { border-bottom: 0; }
+html.movil .materials .week .row > a { font-weight: 500; }
+/* Ver un material: el texto a lo ancho y sin caja con su propio desplazamiento (en el iPhone el
+   dedo se quedaba atrapado dentro). */
+html.movil .materials .body { max-height: none; overflow: visible; padding: 12px 14px; font-size: 17px; line-height: 1.5; }
+html.movil .materials .mini button { font-size: 15px; padding: 7px 14px; }
+html.movil .materials :is(.kids, .others) > summary { list-style: none; }
+html.movil .materials :is(.kids, .others) > summary::-webkit-details-marker { display: none; }
+html.movil .materials :is(.kids, .others) > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin: 0 6px 0 2px; transition: transform var(--ease); }
+html.movil .materials :is(.kids, .others)[open] > summary::before { transform: rotate(45deg); }

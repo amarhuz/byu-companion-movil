@@ -13,6 +13,7 @@ import { $, OUTLINE_KINDS, S, TASK_KINDS, confirmInline, fail, note, prep, rende
 import { closedNow, loadTodoStatus, paintDue, renderBrief, renderSteps, renderTramite, renderOpcional } from './task.js';
 import { renderMessage } from './message.js';
 import { montarPasosSiToca } from './pasos.js';
+import { translateAll } from './translate.js';
 
 // Vista de la extraccion: entrada. Carga el extracto, decide que vista aplica (tarea,
 // lectura, anuncio, Gathering, devocional, cuestionario) y arranca sus modulos. Cada
@@ -129,7 +130,23 @@ async function init() {
   if (OUTLINE_KINDS.has(S.data.kind) && !S.data.tramite && !S.data.opcional) {
     const fold = $('#docfold');
     fold.hidden = false;
-    const sync = () => { $('#out').hidden = !fold.open; };
+    // Se lee en español (Daniel, 30-11); Inglés, en la cabecera de la sección. Se traduce al
+    // abrirlo, no antes: casi siempre ya está hecho (la computadora lo deja traducido con lo de
+    // la semana) y, si no, en la computadora es gratis.
+    S.lang = 'es';
+    for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === S.lang);
+    // El texto va dentro de la sección: así su cabecera (con el idioma) se queda arriba mientras se
+    // lee, justo debajo de la barra del título (--barra: su alto).
+    fold.append($('#out'));
+    const alto = () => document.documentElement.style.setProperty('--barra', Math.round($('.bar').getBoundingClientRect().height) + 'px');
+    alto(); window.addEventListener('resize', alto);
+    const sync = async () => {
+      $('#out').hidden = !fold.open;
+      if (!fold.open || S.lang === 'en' || S.esUnits) return;
+      $('#out').innerHTML = '<p class="wait">Traduciendo…</p>';
+      if (!(await translateAll())) { S.lang = 'en'; for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === 'en'); }
+      render();
+    };
     fold.addEventListener('toggle', sync);
     sync();
   }
