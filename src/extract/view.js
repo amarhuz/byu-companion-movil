@@ -88,8 +88,8 @@ async function init() {
   if (!S.data.openedAt) { S.data.openedAt = Date.now(); updateExtract(S.data.id, { openedAt: S.data.openedAt }).catch(() => {}); }
   document.title = S.data.title || 'Tarea';
   $('#doc-title').textContent = S.data.title || 'Tarea';
-  $('#doc-link').textContent = S.data.url || '';
-  $('#doc-link').href = S.data.url || '#';
+  // La dirección cruda arriba sobraba (30-11): "Abrir en Canvas" está en el menú •••.
+  $('#doc-link').hidden = true;
   // En el teléfono, los "Rehacer" de las tarjetas van al menú ••• (30-11, pulido): se usan poco y en
   // cada cabecera eran ruido. Se listan al abrirlo, los de lo que se ve en ese momento.
   const REHACER = { 'brief-redo': 'Rehacer Destacados', 'mat-redo': 'Rehacer el material', 'short-redo': 'Rehacer la versión corta', 'lead-redo': 'Rehacer la guía para dirigir' };

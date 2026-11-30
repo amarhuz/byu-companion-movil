@@ -14,8 +14,11 @@ const tamGuardado = () => { try { const v = localStorage.getItem(CLAVE); const k
 const aplicar = (k) => document.documentElement.style.setProperty('--lector', TAM[k]);
 
 export function montarLector() {
-  if (!document.documentElement.classList.contains('movil') || document.body.classList.contains('lector')) return;
+  if (document.body.classList.contains('lector')) return;
   document.body.classList.add('lector');
+  // En la computadora, solo "Marcar como leída" al final (30-11): al terminar de leer se estaba abajo
+  // y el botón quedaba arriba. Arriba sigue, por si ya la leíste. Letra y barra, solo en el teléfono.
+  if (!document.documentElement.classList.contains('movil')) { finDeLectura(); return; }
   aplicar(tamGuardado());
 
   // Aa: un menú como el "•••" (en el teléfono sube como hoja). Tocar un tamaño lo aplica al momento.
@@ -43,8 +46,12 @@ export function montarLector() {
   window.addEventListener('scroll', pedir, { passive: true });
   new ResizeObserver(pedir).observe(document.body);
 
-  // Al final de lo que se lee: "Marcar como leída", espejo del botón de Destacados (mismo texto,
-  // mismo efecto: también marca en Canvas).
+  finDeLectura();
+}
+
+// Al final de lo que se lee: "Marcar como leída", espejo del botón de Destacados (mismo texto,
+// mismo efecto: también marca en Canvas).
+function finDeLectura() {
   $('#out')?.insertAdjacentHTML('afterend', '<div class="fin-lectura"><button id="fin-leida"></button></div>');
   const fin = $('#fin-leida');
   const copiar = () => {
