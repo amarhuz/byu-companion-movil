@@ -17,6 +17,7 @@ import { prepararAnuncio } from '../core/anuncio.js';
 import { probarModelo } from '../core/modelos.js';
 import { ask } from '../core/messaging.js';
 import { markDone } from '../core/canvas-write.js';
+import { limpiarRestos } from '../core/limpieza.js';
 import { icon } from '../ui/icons.js';
 
 const $ = (s) => document.querySelector(s);
@@ -43,6 +44,7 @@ const nube = ask('cloud-sync', { suave: true }).catch(() => null);
 const nubeLista = () => Promise.race([nube, new Promise((r) => setTimeout(r, 3000))]);
 
 async function init() {
+  limpiarRestos().catch((err) => console.warn('[BYU Companion] limpieza:', err?.message)); // una vez por aparato (limpieza.js)
   const s = await getSettings();
   origin = s.canvasOrigin || '';
   if (!origin) {

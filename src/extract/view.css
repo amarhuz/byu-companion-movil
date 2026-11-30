@@ -671,6 +671,7 @@ html.movil body.lector .tam button { min-width: 56px; justify-content: center; }
 html.movil body.lector :is(.short .doc.short, #out.doc) { font-size: var(--lector, 1.118rem); line-height: 1.6; }
 html.movil body.lector .brief dl { font-size: calc(var(--lector, 1.118rem) * .9); }
 html.movil body.lector .fin-lectura { display: flex; justify-content: center; margin: 26px 16px 44px; }
+html.movil body.lector .fin-lectura:has(#fin-leida:empty) { display: none; } /* sin enlace a Canvas no hay "Marcar como leída": ni un botón vacío */
 html.movil body.lector .fin-lectura button { width: 100%; max-width: 420px; min-height: 50px; justify-content: center; border-radius: 12px; font-size: 1rem; font-weight: 600; }
 
 /* Opciones del juego con una palabra larguísima: se parte dentro de su botón (banco de pantallas). */
