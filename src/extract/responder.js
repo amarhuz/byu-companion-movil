@@ -87,7 +87,7 @@ function sampleTable() {
 }
 
 // Lo secundario (rehacer, empezar de cero) va en el menu de la tarjeta.
-const menuHtml = (juego) => `<details class="menu card-menu"><summary class="icon-btn" aria-label="Más">${icon('more')}</summary><div class="sheet"><button id="q-redo">${juego ? 'Rehacer las opciones' : 'Rehacer las preguntas'}</button><button id="q-reset">Empezar de cero</button></div></details>`;
+const menuHtml = (juego) => `<details class="menu card-menu"><summary class="icon-btn" aria-label="Más">${icon('more')}</summary><div class="sheet"><button id="q-redo">${juego ? 'Rehacer las opciones' : 'Rehacer las preguntas'}</button><button id="q-reset">Borrar respuestas y entregable</button></div></details>`;
 // Adjuntar un archivo propio (el registro de gastos, un PDF del banco, notas): entra en
 // Material como datos suyos y los prompts lo usan literalmente. Cuenta como respuesta.
 function attachHtml() {
@@ -191,7 +191,7 @@ function wire() {
   const juego = S.data.preguntas?.modo === 'juego';
   $('#q-redo')?.addEventListener('click', async (e) => { if (await confirmInline(e.currentTarget, juego ? '¿Rehacer las opciones? Lo que elegiste se pierde; lo que dijiste con tus palabras se conserva.' : '¿Rehacer las preguntas? Tus respuestas se conservan.')) renderResponder(true); });
   $('#q-reset')?.addEventListener('click', async (e) => {
-    if (!(await confirmInline(e.currentTarget, '¿Empezar de cero? Se borran respuestas, entregable y calificación.'))) return;
+    if (!(await confirmInline(e.currentTarget, '¿Borrar tus respuestas, el entregable y la nota?'))) return;
     Object.assign(S.data, { respuestas: {}, preguntas: null, juego: null, campos: null, delivery: null, work: null, outline: '', grading: null, fix: null, fixLog: null, filled: null });
     await updateExtract(S.data.id, { respuestas: {}, preguntas: null, juego: null, campos: null, delivery: null, work: null, outline: '', grading: null, fix: null, fixLog: null, filled: null });
     renderResponder(true);

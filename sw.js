@@ -8,7 +8,7 @@
 // una: así no se mezcla código viejo con nuevo (lo que generó el W06 Devotional roto el 28-11) ni se
 // pierde lo que se está escribiendo.
 
-const VERSION = 'bc1bb49';
+const VERSION = 'b947837';
 const CACHE = 'byu-app-' + VERSION;
 const BASE = new URL('./', self.location).href;
 // Todas las pantallas y su código (sin pdf.js, que se guarda al usarse).

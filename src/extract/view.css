@@ -261,15 +261,15 @@
 .rubric .crit:first-of-type { border-top: 0; padding-top: 4px; }
 /* La nota arriba (30-11): la cifra grande y qué falta; los criterios, una línea cada uno, con sus
    niveles al tocarlos. */
-.rubric .resumen { margin: 2px 0 14px; }
-.rubric .resumen .cifra { margin: 0; font-size: var(--fs-3); color: var(--soft); }
-.rubric .resumen .cifra strong { font-size: 2.1rem; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; color: var(--ink); margin-right: 2px; }
-.rubric .resumen.full .cifra strong { color: var(--ok); }
-.rubric .resumen.part .cifra strong { color: var(--amber); }
-.rubric .resumen .que { margin: 4px 0 0; font-size: var(--fs-3); line-height: 1.45; }
-.rubric .resumen.full .que { color: var(--ok); font-weight: 600; }
-.rubric .resumen.vieja .que { color: var(--soft); }
-.rubric .resumen + .fix, .rubric .fixlog + .fix { margin: 0 0 14px; }
+:is(.rubric, .feedback) .resumen { margin: 2px 0 14px; }
+:is(.rubric, .feedback) .resumen .cifra { margin: 0; font-size: var(--fs-3); color: var(--soft); }
+:is(.rubric, .feedback) .resumen .cifra strong { font-size: 2.1rem; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; color: var(--ink); margin-right: 2px; }
+:is(.rubric, .feedback) .resumen.full .cifra strong { color: var(--ok); }
+:is(.rubric, .feedback) .resumen.part .cifra strong { color: var(--amber); }
+:is(.rubric, .feedback) .resumen .que { margin: 4px 0 0; font-size: var(--fs-3); line-height: 1.45; }
+:is(.rubric, .feedback) .resumen.full .que { color: var(--ok); font-weight: 600; }
+:is(.rubric, .feedback) .resumen.vieja .que { color: var(--soft); }
+:is(.rubric, .feedback) .resumen + .fix, .rubric .fixlog + .fix { margin: 0 0 14px; }
 .rubric .crits { border-top: 1px solid var(--line-2); }
 .rubric details.crit > summary { list-style: none; cursor: pointer; }
 .rubric details.crit > summary::-webkit-details-marker { display: none; }
@@ -717,6 +717,7 @@ html.movil body.lector .fin-lectura button { width: 100%; max-width: 420px; min-
    (view.js); quitar un material (×) queda para la computadora; en una lectura, "Marcar como leída"
    va solo al final de lo que se lee (lector.js), no también arriba. */
 html.movil :is(#brief-redo, #mat-redo, #short-redo, #lead-redo) { display: none; }
+html.movil .card-menu { display: none; } /* su contenido va al ••• de la página (view.js) */
 html.movil .materials .drop[data-drop] { display: none; }
 html.movil body.lector #brief .orig:has(#read-slot) { display: none; }
 .materials .row .preparando { color: var(--soft); background: none; }

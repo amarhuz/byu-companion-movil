@@ -156,10 +156,12 @@ export async function renderFeedback() {
     const full = +a.points >= +r.puntos;
     return `<li><span class="c">${escapeHtml((S.data.rubricEs?.[(S.data.rubric || []).indexOf(r)] || {}).criterio || r.criterio)}</span><span class="g ${full ? 'full' : 'part'}">${a.points ?? '–'} / ${r.puntos}${lvl?.nombre ? ' · ' + escapeHtml(lvl.nombre) : ''}</span>${a.comments ? `<span class="note">${escapeHtml(a.comments)}</span>` : ''}</li>`;
   }).join('');
-  const comments = fb.comments.map((c, k) => `<div class="cm"><div class="who">${escapeHtml(c.by)}${c.at ? ' · ' + new Date(c.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div><p>${escapeHtml(fb.commentsEs?.[k] || c.text)}</p>${fb.commentsEs?.[k] ? `<details><summary>original</summary><p>${escapeHtml(c.text)}</p></details>` : ''}</div>`).join('');
+  const comments = fb.comments.map((c, k) => `<div class="cm"><div class="who">${escapeHtml(c.by)}${c.at ? ' · ' + new Date(c.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div><p>${escapeHtml(fb.commentsEs?.[k] || c.text)}</p>${fb.commentsEs?.[k] ? `<details><summary>En inglés</summary><p>${escapeHtml(c.text)}</p></details>` : ''}</div>`).join('');
   // Calibracion: la estimacion de la extension frente a la nota real, para saber cuanto fiarse.
-  const est = S.data.grading?.total?.got != null && fb.score != null ? `<p class="calib">La extensión estimó <b>${S.data.grading.total.got}</b>; el grader puso <b>${fb.score}</b>${Math.abs(S.data.grading.total.got - fb.score) <= 1 ? ' · acertó' : S.data.grading.total.got > fb.score ? ' · se pasó de optimista' : ' · se quedó corta'}.</p>` : '';
-  box.innerHTML = `<h2>Lo que dijo el grader <span class="score">${fb.score ?? '?'}${S.data.points ? ' / ' + S.data.points : ''}</span></h2>${est}${rows ? `<ul class="fbr">${rows}</ul>` : ''}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
+  const est = S.data.grading?.total?.got != null && fb.score != null ? `<p class="que">La estimación fue ${S.data.grading.total.got}${Math.abs(S.data.grading.total.got - fb.score) <= 1 ? ': acertó' : S.data.grading.total.got > fb.score ? ': se pasó de optimista' : ': se quedó corta'}.</p>` : '';
+  // La nota, grande y arriba, como la estimada (30-11).
+  const full = fb.score != null && S.data.points && +fb.score >= +S.data.points;
+  box.innerHTML = `<h2>Nota del grader</h2><div class="resumen ${full ? 'full' : 'part'}"><p class="cifra"><strong>${fb.score ?? '?'}</strong>${S.data.points ? ' de ' + S.data.points : ''}</p>${est}</div>${rows ? `<ul class="fbr">${rows}</ul>` : ''}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
   $('#fb-seen').addEventListener('click', async () => {
     const m = (await chrome.storage.local.get('readMarks')).readMarks || {};
     if (m[key]) delete m[key]; else m[key] = Date.now();
@@ -327,20 +329,8 @@ export function wire() {
       render();
     });
   }
-  $('#copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(currentMarkdown()); flash('#copy', 'Copiado'); }
-    catch { note('No se pudo copiar. Descarga el .md.'); }
-  });
-  $('#dl').addEventListener('click', () => {
-    const blob = new Blob([currentMarkdown()], { type: 'text/markdown;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${slug(S.data.title)}${S.lang === 'en' ? '' : '-' + S.lang}.md`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  });
-  $('#pdf').addEventListener('click', () => window.print());
-  // Exportar esta pagina entera (texto, Destacados, version corta, trabajo) como JSON, para
+  // Copiar el texto, descargar .md e imprimir / PDF se quitaron el 30-11 (Daniel): solo los usaba
+  // para traer la página aquí, y el JSON lo lleva todo. Exportar esta pagina entera (texto, Destacados, version corta, trabajo) como JSON, para
   // revisarla fuera.
   $('#json').addEventListener('click', () => {
     const name = (S.data.title || 'extracto').replace(/[^\w\u00C0-\u017F-]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);

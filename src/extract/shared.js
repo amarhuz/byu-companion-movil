@@ -179,15 +179,17 @@ export function prep(step, state) {
 let openConfirm = null;
 export function confirmInline(btn, text) {
   return new Promise((resolve) => {
+    // Pulsado desde el menú ••• de la página en nombre de otro botón (view.js): se pregunta allí.
+    btn = btn?.desde || btn;
     if (!btn) { resolve(false); return; }
     if (openConfirm) openConfirm();
     const box = document.createElement('span');
     box.className = 'confirm';
     box.innerHTML = `<span>${escapeHtml(text)}</span><button class="primary tiny">Sí</button><button class="tiny">No</button>`;
+    const menu = btn.closest('details.menu'); // antes de sacarlo de la página
     btn.replaceWith(box);
-    const menu = btn.closest('details.menu');
     const onToggle = () => { if (!menu.open) done(false); };
-    const done = (v) => { box.replaceWith(btn); menu?.removeEventListener('toggle', onToggle); openConfirm = null; resolve(v); };
+    const done = (v) => { box.replaceWith(btn); menu?.removeEventListener('toggle', onToggle); openConfirm = null; if (v && menu) menu.open = false; resolve(v); };
     openConfirm = () => done(false);
     menu?.addEventListener('toggle', onToggle);
     box.children[1].addEventListener('click', () => done(true));

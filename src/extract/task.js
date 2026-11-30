@@ -279,7 +279,8 @@ export async function renderTramite() {
   $('#out').hidden = true; $('.lang').hidden = true;
   const box = $('#brief');
   box.hidden = false;
-  const link = `<p class="orig split"><span id="read-slot"></span><span><a class="btn hot" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Hacerlo en Canvas ${icon('external')}</a></span></p>`;
+  // Primero hacerlo en Canvas; después, marcarlo (30-11: el orden en que se hace).
+  const link = `<p class="orig split"><span><a class="btn primary" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Hacerlo en Canvas ${icon('external')}</a></span><span id="read-slot"></span></p>`;
   const paint = (text) => { box.innerHTML = `<h2>Trámite</h2>${dueLine()}<p>${inline(text)}</p>${link}`; mountReadMark(); };
   if (S.data.briefing && S.data.briefingKind === 'tramite') { paint(S.data.briefing); return; }
   box.innerHTML = `<h2>Trámite</h2>${dueLine()}<p class="wait">Leyendo qué piden…</p>${link}`;
@@ -302,7 +303,7 @@ export async function renderOpcional() {
   $('#out').hidden = true; $('.lang').hidden = true;
   const box = $('#brief');
   box.hidden = false;
-  const link = `<p class="orig split"><span id="read-slot"></span><span><button class="ghost" id="opt-go">Hacerlo igualmente</button> <a class="btn" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Abrir en Canvas ${icon('external')}</a></span></p>`;
+  const link = `<p class="orig split"><span id="read-slot"></span><span><button class="ghost" id="opt-go">Hacerlo igualmente</button></span></p>`; // Canvas, en el menú •••
   const paint = (text) => { box.innerHTML = `<h2>Opcional</h2>${dueLine()}<p>${inline(text)}</p>${link}`; wire(); };
   const wire = () => { $('#opt-go')?.addEventListener('click', async () => { S.data.showFull = true; await updateExtract(S.data.id, { showFull: true }); location.reload(); }); mountReadMark(); paintReadMark(); };
   if (S.data.briefing && S.data.briefingKind === 'opcional') { paint(S.data.briefing); return; }

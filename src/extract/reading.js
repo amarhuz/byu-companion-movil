@@ -211,6 +211,7 @@ export async function paintReadMark() {
   const ann = S.data.kind === 'Anuncio';
   const opt = (S.data.opcional && !S.data.showFull) || S.data.tramite;
   S.readBtn.textContent = on ? (ann ? '✓ Visto' : opt ? '✓ Lista' : '✓ Marcada como leída') : (ann ? 'Marcar como visto' : opt ? 'Marcar como lista' : 'Marcar como leída');
-  S.readBtn.classList.toggle('primary', !on);
+  // En un trámite lo azul es hacerlo en Canvas; marcarlo va después, sin destacar.
+  S.readBtn.classList.toggle('primary', !on && !S.data.tramite);
   S.readBtn.title = on ? 'Pulsa para desmarcarla' : '';
 }

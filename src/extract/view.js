@@ -97,8 +97,18 @@ async function init() {
     const box = $('#menu-rehacer');
     if (!$('#menu').open || !box) return;
     const vis = Object.keys(REHACER).map((id) => document.getElementById(id)).filter((b) => b?.closest('.card')?.offsetParent);
-    box.innerHTML = vis.map((b) => `<button data-rehacer="${b.id}">${REHACER[b.id]}</button>`).join('') + (vis.length ? '<hr />' : '');
+    // Y lo del "•••" de Responder (en el teléfono no sale: dos ••• en la misma pantalla confundían).
+    // Piden confirmación: se pregunta aquí mismo, en el menú (shared.js: confirmInline).
+    const deTarjeta = [...document.querySelectorAll('.card-menu .sheet button[id]')].filter((b) => b.closest('.card')?.offsetParent);
+    box.innerHTML = vis.map((b) => `<button data-rehacer="${b.id}">${REHACER[b.id]}</button>`).join('')
+      + deTarjeta.map((b) => `<button data-tarjeta="${b.id}">${b.textContent}</button>`).join('')
+      + (vis.length || deTarjeta.length ? '<hr />' : '');
     for (const x of box.querySelectorAll('[data-rehacer]')) x.addEventListener('click', () => { $('#menu').open = false; document.getElementById(x.dataset.rehacer)?.click(); });
+    for (const x of box.querySelectorAll('[data-tarjeta]')) x.addEventListener('click', () => {
+      const real = document.getElementById(x.dataset.tarjeta);
+      if (!real) return;
+      real.desde = x; real.click(); delete real.desde;
+    });
   });
   // El enlace a la página original, en el menú (salía en la ficha de datos del texto, quitada el 30-11).
   // En una lectura, la lección de verdad (la del Resource Center) si la hay; en un devocional, también el discurso.
