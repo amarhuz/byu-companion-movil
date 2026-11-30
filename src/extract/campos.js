@@ -378,6 +378,25 @@ function readForm() {
     }
   }
 }
+// Editar abre la caja del campo (en español); Listo guarda y vuelve a mostrarlo como texto, con
+// el aviso de "falta traducirlo" si ya había inglés.
+async function editarCampo(field) {
+  if (!field) return;
+  const b = field.querySelector('[data-edit]');
+  if (field.classList.contains('editando')) {
+    clearTimeout(saveTimer); readForm();
+    await updateExtract(S.data.id, { campos: S.data.campos });
+    renderCampos(); renderRubric();
+    $(`#outline .field[data-f="${field.dataset.f}"]`)?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  field.classList.add('editando');
+  if (b) b.textContent = 'Listo';
+  const ta = field.querySelector(':scope > textarea');
+  if (ta) { autosize(ta, ta.classList.contains('inline') ? 38 : 64); ta.focus(); }
+  else field.querySelector(':scope > select, :scope > .tblwrap td')?.focus();
+}
+
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => { readForm(); await updateExtract(S.data.id, { campos: S.data.campos }); paintStatus(); }, 500);
@@ -394,6 +413,33 @@ function paintStatus() {
   if (s) s.hidden = !fresh;
 }
 
+// ---------- El entregable como documento (teléfono, docs/16 Fase 2) ----------
+// En el iPhone cada campo se lee como texto, no como caja: en español (lo que revisas) o en inglés
+// (lo que se entrega), con los huecos "[falta: …]" resaltados. «Editar» abre la caja de siempre
+// (se corrige en español; luego se traduce). En la computadora se ven las cajas, como siempre.
+const conFalta = (h) => h.replace(/\[falta:[^\]]*\]/gi, (m) => `<mark class="falta">${m}</mark>`);
+function textoDoc(v) {
+  const t = String(v || '').trim();
+  if (!t) return '<p class="vacio">—</p>';
+  return t.split(/\n\s*\n/).map((p) => `<p>${conFalta(escapeHtml(p.trim())).replace(/\n/g, '<br>')}</p>`).join('');
+}
+const tablaDoc = (rows) => (rows?.length ? `<div class="tblwrap"><table><tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${conFalta(escapeHtml(x))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vacio">—</p>');
+function docDe(f, c) {
+  const val = (lado) => (f.type === 'table' ? tablaDoc(c[lado]?.tablas?.[f.id]) : textoDoc(f.type === 'choice' ? valorCampo(f, c[lado]?.campos?.[f.id] || '') : c[lado]?.campos?.[f.id]));
+  const es = `<div class="fdoc es">${val('es')}</div>`;
+  if (!c.en) return es;
+  // Lo que cambió en español después de traducir se dice en la vista en inglés (se ve el inglés de antes).
+  const cambio = f.type === 'table' ? JSON.stringify(c.enSrc?.tablas?.[f.id] ?? null) !== JSON.stringify(c.es.tablas[f.id] ?? null) : (c.enSrc?.campos?.[f.id] ?? '') !== (c.es.campos[f.id] ?? '');
+  return es + `<div class="fdoc en">${cambio && f.type !== 'choice' ? '<p class="cambio">Cambió en español: falta traducirlo.</p>' : ''}${val('en')}</div>`;
+}
+const editBtn = (f) => `<button class="f-edit" data-edit="${f.id}">Editar</button>`;
+// Qué idioma se lee: el que eligió (mientras la app siga abierta) o, si no, el inglés cuando ya
+// está traducido al día (es lo que se entrega) y el español mientras tanto.
+function langDoc() {
+  try { const v = sessionStorage.getItem('clang:' + S.data.id); if (v === 'es' || v === 'en') return v; } catch { /* sin almacén */ }
+  return enFresh() ? 'en' : 'es';
+}
+
 export function camposHtml() {
   const c = S.data.campos;
   const tpl = template();
@@ -407,13 +453,13 @@ export function camposHtml() {
       const head = f.groups?.length ? `<tr>${f.groups.map((g) => `<th colspan="${Math.max(1, Math.round(cols / f.groups.length))}">${escapeHtml(g)}</th>`).join('')}</tr>` : '';
       const sub = f.colNames?.length ? `<tr>${f.colNames.slice(0, cols).map((n) => `<th>${escapeHtml(n)}</th>`).join('')}</tr>` : '';
       const body = (data.length ? data : [Array(cols).fill('')]).map((r) => `<tr>${Array.from({ length: cols }, (_, j) => `<td contenteditable="true">${escapeHtml(r[j] || '')}</td>`).join('')}</tr>`).join('');
-      return `<div class="field"><div class="flab">${escapeHtml(f.label)}<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button></div><div class="tblwrap"><table data-tbl="${f.id}"><thead>${head}${sub}</thead><tbody>${body}</tbody></table></div><p class="btns"><button class="ghost tiny" data-addrow="${f.id}">+ fila</button></p></div>`;
+      return `<div class="field" data-f="${f.id}"><div class="flab">${escapeHtml(f.label)}${editBtn(f)}<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button></div>${docDe(f, c)}<div class="tblwrap"><table data-tbl="${f.id}"><thead>${head}${sub}</thead><tbody>${body}</tbody></table></div><p class="btns"><button class="ghost tiny" data-addrow="${f.id}">+ fila</button></p></div>`;
     }
     const v = c.es.campos[f.id] || '';
-    if (f.type === 'choice') { const sel = valorCampo(f, v); return `<div class="field"><div class="flab">${escapeHtml(f.label)}</div><select data-field="${f.id}" class="choice">${['', ...(f.options || [])].map((o) => `<option${o === sel ? ' selected' : ''} value="${escapeHtml(o).replace(/"/g, '&quot;')}">${escapeHtml(o || '—')}</option>`).join('')}</select></div>`; }
+    if (f.type === 'choice') { const sel = valorCampo(f, v); return `<div class="field" data-f="${f.id}"><div class="flab">${escapeHtml(f.label)}${editBtn(f)}</div>${docDe(f, c)}<select data-field="${f.id}" class="choice">${['', ...(f.options || [])].map((o) => `<option${o === sel ? ' selected' : ''} value="${escapeHtml(o).replace(/"/g, '&quot;')}">${escapeHtml(o || '—')}</option>`).join('')}</select></div>`; }
     const falta = /\[falta:/i.test(v);
     const redo = f.type === 'pegar' ? '' : `<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button>`;
-    return `<div class="field${falta ? ' falta' : ''}"><div class="flab">${escapeHtml(f.label)}${redo}</div><textarea data-field="${f.id}" class="${f.type}"${f.molde ? ' placeholder="Vacío: esta línea se quita del Word."' : ''}>${escapeHtml(v)}</textarea></div>`;
+    return `<div class="field${falta ? ' falta' : ''}" data-f="${f.id}"><div class="flab">${escapeHtml(f.label)}${editBtn(f)}${redo}</div>${docDe(f, c)}<textarea data-field="${f.id}" class="${f.type}"${f.molde ? ' placeholder="Vacío: esta línea se quita del Word."' : ''}>${escapeHtml(v)}</textarea></div>`;
   }).join('');
   // El chat: instrucciones al asistente sobre los campos; puede preguntar y aplica cambios.
   const chat = (c.chat || []).slice(-8).map((m) => `<p class="${m.role}">${escapeHtml(m.text)}</p>`).join('');
@@ -431,11 +477,23 @@ export function camposHtml() {
   const secondary = fresh ? `<button id="cam-prev">${S.showPreview ? 'Ocultar' : 'Ver cómo queda'}</button><button class="ghost" id="cam-tr">Traducir de nuevo</button>` : '';
   const enRow = `<p class="btns enrow">${primary}${secondary}<span class="hint" id="cam-st">${fresh && !S.data.filled ? 'Listo en inglés · ' + escapeHtml(when) : ''}</span></p>`;
   const preview = fresh && S.showPreview && S.data.delivery ? `<div class="preview doc">${mdToHtml(S.data.delivery.doc.replace(/^→ /gm, '\u2003'))}</div>` : '';
-  return `<div class="post campos"><h3>Entregable</h3>${hint('campos', 'Revisa y corrige en español. Lo que falte está marcado "[falta: …]"; el botón junto a cada campo lo vuelve a escribir y abajo puedes darle instrucciones.')}${rows}${chatBox}${enRow}${preview}</div>`;
+  // En el teléfono, el idioma en que se lee (solo cuando ya hay inglés).
+  const lang = c.en ? langDoc() : 'es';
+  const clang = c.en ? `<div class="segmented clang" role="group" aria-label="Idioma del entregable"><button data-clang="es" class="${lang === 'es' ? 'on' : ''}">Español</button><button data-clang="en" class="${lang === 'en' ? 'on' : ''}">Inglés · se entrega</button></div>` : '';
+  return `<div class="post campos" data-lang="${lang}"><h3>Entregable</h3>${clang}${hint('campos', 'Revisa y corrige en español. Lo que falte está marcado "[falta: …]"; el botón junto a cada campo lo vuelve a escribir y abajo puedes darle instrucciones.')}${rows}${chatBox}${enRow}${preview}</div>`;
 }
 
 export function wireCampos() {
   $('#cam-go')?.addEventListener('click', generateCampos);
+  // Teléfono: Español | Inglés, y Editar / Listo por campo (el documento; ver docDe).
+  for (const b of document.querySelectorAll('[data-clang]')) b.addEventListener('click', () => {
+    const post = $('#outline .post.campos');
+    if (post) post.dataset.lang = b.dataset.clang;
+    for (const x of document.querySelectorAll('[data-clang]')) x.classList.toggle('on', x === b);
+    try { sessionStorage.setItem('clang:' + S.data.id, b.dataset.clang); } catch { /* sin almacén */ }
+  });
+  for (const b of document.querySelectorAll('[data-edit]')) b.addEventListener('click', () => editarCampo(b.closest('.field')));
+  for (const d of document.querySelectorAll('.campos .fdoc')) d.addEventListener('click', (e) => { if (!e.target.closest('a')) editarCampo(d.closest('.field')); });
   $('#cam-tr')?.addEventListener('click', () => { markHint('campos'); translateCampos(enFresh()); });
   $('#cam-dl')?.addEventListener('click', downloadDoc);
   $('#cam-prev')?.addEventListener('click', () => { S.showPreview = !S.showPreview; renderCampos(); });

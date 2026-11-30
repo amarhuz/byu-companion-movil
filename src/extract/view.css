@@ -630,3 +630,31 @@ html.movil .materials :is(.kids, .others)[open] > summary::before { transform: r
 html.movil .campos .chat .ask { flex-wrap: wrap; }
 html.movil .campos .chat .ask textarea { flex: 1 1 100%; height: auto; min-height: 64px; }
 html.movil .campos .chat .ask button { min-height: 40px; padding: 0 16px; }
+
+/* ---------- El entregable como documento (teléfono, docs/16 Fase 2; campos.js: docDe) ----------
+   Cada campo se lee como texto (en español o en inglés, lo que se entrega), con los huecos
+   "[falta: …]" resaltados; «Editar» abre su caja. En la computadora, las cajas de siempre. */
+.campos .fdoc, .campos .f-edit, .campos .clang { display: none; }
+html.movil .campos .clang { display: inline-flex; margin: 2px 0 12px; }
+html.movil .campos .clang button { font-size: 15px; padding: 7px 14px; }
+html.movil .campos .field { margin: 0; padding: 14px 0; border-top: 1px solid var(--line-2); }
+html.movil .campos .field.falta { box-shadow: inset 3px 0 var(--warn); padding-left: 12px; }
+html.movil .campos .flab { align-items: flex-start; font-size: 15px; line-height: 1.35; }
+html.movil .campos .f-edit { display: inline-flex; align-items: center; margin-left: auto; flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--fill); color: var(--accent); font-size: 15px; font-weight: 600; }
+html.movil .campos .flab .f-edit + .redo { margin-left: 6px; }
+html.movil .campos .flab .redo { flex: none; min-height: 32px; min-width: 36px; display: grid; place-items: center; }
+html.movil .campos .fdoc { display: block; margin: 8px 0 0; font-size: 17px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+html.movil .campos .fdoc p { margin: 0 0 10px; }
+html.movil .campos .fdoc p:last-child { margin-bottom: 0; }
+html.movil .campos .fdoc .vacio { color: var(--soft); }
+html.movil .campos .fdoc .cambio { font-size: 13px; font-weight: 600; color: var(--amber); }
+html.movil .campos .fdoc mark.falta { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 0 3px; }
+html.movil .campos .fdoc table { border-collapse: collapse; font-size: 15px; }
+html.movil .campos .fdoc td { border: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+html.movil .campos[data-lang="es"] .fdoc.en, html.movil .campos[data-lang="en"] .fdoc.es { display: none; }
+html.movil .campos .field:not(.editando) > :is(textarea, select, .tblwrap, .btns) { display: none; }
+html.movil .campos .field.editando > .fdoc { display: none; }
+html.movil .campos .field.editando > :is(textarea, select, .tblwrap) { margin-top: 8px; }
+html.movil .campos[data-lang="en"] .field.editando::after { content: "Se corrige en español; después, «Traducir los cambios»."; display: block; margin-top: 6px; font-size: 13px; color: var(--soft); }
+/* La vista "Ver cómo queda" sobra: la vista en inglés ya es lo que se entrega. */
+html.movil .campos :is(#cam-prev, .preview) { display: none; }
