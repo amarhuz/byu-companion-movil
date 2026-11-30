@@ -1,0 +1,240 @@
+// La tarea en pasos, en el teléfono (docs/16, Fase 2): Entender · Responder · Entregable · Nota,
+// una pantalla cada uno y la acción principal fija abajo, al alcance del pulgar. Es solo la piel:
+// el motor (Destacados, el juego, el entregable, la nota) es el de la computadora y pinta lo
+// mismo; aquí se decide qué parte se ve y qué botón va abajo. Ese botón es casi siempre el de la
+// propia pantalla, "en espejo": el mismo botón, abajo (pulsarlo pulsa el de verdad, y su texto
+// y su espera se copian solos). En Responder, una tarjeta del juego por pantalla con su avance.
+// En la computadora no hace nada: sigue la página de siempre.
+
+import { sameUrl } from '../core/library.js';
+import { deliveryFresh } from './campos.js';
+import { $, OUTLINE_KINDS, S } from './shared.js';
+
+let paso = 0;           // 0: sin pasos (computadora, o tarea entregada o cerrada)
+let carta = 0;          // la tarjeta del juego que se ve en Responder
+let esperando = 0;      // desde cuándo se espera el entregable (tras pulsar Escribir)
+let ocupado = false;    // y si ya se vio el botón escribiendo (antes puede pedir confirmación)
+let observador = null;
+let barra = null;
+const usados = new Set(); // los botones de la pantalla que están ahora en la barra
+
+const movil = () => document.documentElement.classList.contains('movil');
+const esTarea = () => OUTLINE_KINDS.has(S.data?.kind) && !S.data.tramite && (!S.data.opcional || S.data.showFull);
+
+// Dónde se quedó en esta tarea (mientras la app siga abierta): al volver de un material o de
+// Tareas, se sigue en el mismo paso y la misma tarjeta.
+const clave = (k) => `${k}:${S.data?.id}`;
+const leer = (k) => { try { return sessionStorage.getItem(clave(k)); } catch { return null; } };
+const apuntar = (k, v) => { try { sessionStorage.setItem(clave(k), String(v)); } catch { /* sin almacén: no pasa nada */ } };
+
+export const enPasos = () => paso > 0;
+
+/** Al abrir la tarea: en pasos desde el primer momento, salvo lo ya entregado (se ve entero). */
+export async function montarPasosSiToca() {
+  if (!movil() || !esTarea()) return;
+  const { todoCache } = await chrome.storage.local.get('todoCache');
+  const it = (todoCache?.items || []).find((x) => sameUrl(x.url) === sameUrl(S.data.url));
+  if (it?.submitted || it?.excused) return;
+  montarPasos();
+}
+
+// El paso con que se abre: donde se quedó o, si no, por lo que ya está hecho.
+function inicial() {
+  const hay = !!(S.data.campos?.es || S.data.archivo); // tras "Empezar de cero" ya no hay entregable
+  const visto = +leer('paso');
+  if (visto >= 1 && visto <= 4 && (visto < 3 || hay)) return visto;
+  if (S.data.grading && hay) return 4;
+  if (hay) return 3;
+  return empezo() ? 2 : 1;
+}
+function empezo() {
+  const r = S.data.respuestas || {};
+  if (S.data.preguntas?.modo === 'juego') return (S.data.juego?.toques || 0) > 0;
+  return Object.entries(r).some(([k, v]) => k !== '_previo' && String(v || '').trim());
+}
+
+/** Monta los pasos, o los repinta si ya están (task.js lo llama con cada barra de pasos). */
+export function montarPasos() {
+  if (!movil() || !esTarea()) return;
+  if (paso) { pintar(); return; }
+  paso = inicial();
+  carta = Math.max(0, +leer('carta') || 0);
+  document.body.classList.add('pasos');
+  barra = document.createElement('div');
+  barra.id = 'accion';
+  barra.className = 'accion';
+  barra.innerHTML = '<button class="sec" hidden></button><button class="main primary"></button>';
+  barra.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.accion && !b.disabled) b.accion(); });
+  document.body.append(barra);
+  $('#prep').insertAdjacentHTML('afterend', '<div id="avance-jg" class="avance-jg"><div class="lbl"><span></span><span></span></div><div class="pista"><i></i></div></div><p id="pasos-vacio" class="pasos-vacio" hidden></p>');
+  // Escribir la tarea (desde la barra o desde la pantalla): al terminar se pasa solo al Entregable.
+  document.addEventListener('click', (e) => { if (paso && e.target.closest?.('#q-gen')) { esperando = Date.now(); ocupado = false; } }, true);
+  // Lo que pinta el motor (una tarjeta tocada, un botón que espera, el entregable que llega)
+  // repinta la barra. Antes de dibujarse: sin parpadeo de tarjetas.
+  observador = new MutationObserver(pintar);
+  for (const sel of ['#outline', '#rubric']) observador.observe($(sel), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class', 'open', 'hidden'] });
+  pintar();
+}
+
+/** La tarea ya entregada o cerrada: la página entera, como en la computadora. */
+export function quitarPasos() {
+  if (!paso) return;
+  paso = 0;
+  observador?.disconnect(); observador = null;
+  barra?.remove(); barra = null;
+  $('#avance-jg')?.remove(); $('#pasos-vacio')?.remove();
+  document.body.classList.remove('pasos');
+  for (const k of ['paso', 'juego', 'primera', 'ultima']) delete document.body.dataset[k];
+  for (const el of document.querySelectorAll('.en-barra, .jg-card.actual')) el.classList.remove('en-barra', 'actual');
+}
+
+export function irPaso(n) {
+  paso = n;
+  apuntar('paso', n);
+  pintar();
+  window.scrollTo(0, 0);
+}
+
+function otraCarta(d) {
+  carta += d;
+  apuntar('carta', carta);
+  pintar();
+  window.scrollTo(0, 0);
+}
+
+// ---------- Pintar: qué se ve y qué va abajo ----------
+
+// Solo se escribe lo que cambia: lo que se escribe dentro de la tarea avisa al observador, y
+// escribir lo mismo otra vez no debe volver a avisar.
+const marca = (el, c, on) => { if (el && el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); };
+const dato = (k, v) => { const b = document.body; if (v == null) { if (k in b.dataset) delete b.dataset[k]; } else if (b.dataset[k] !== v) b.dataset[k] = v; };
+
+function pintar() {
+  if (!paso || !barra) return;
+  dato('paso', String(paso));
+  for (const a of document.querySelectorAll('#steps [data-paso]')) marca(a, 'visto', +a.dataset.paso === paso);
+  llego();
+  const juego = paso === 2 ? cartas() : null;
+  dato('juego', juego ? '' : null);
+  dato('primera', juego && juego.k === 0 ? '' : null);
+  dato('ultima', juego && juego.k === juego.n - 1 ? '' : null);
+  avance(juego);
+  vacio();
+  crecer();
+  usados.clear();
+  const { main, sec } = accion(juego);
+  poner(barra.querySelector('.main'), main);
+  poner(barra.querySelector('.sec'), sec);
+  for (const el of document.querySelectorAll('.en-barra')) if (!usados.has(el)) marca(el, 'en-barra', false);
+}
+
+// Tras pulsar Escribir: si llegó el entregable nuevo, al Entregable; si el redactor pregunta algo
+// o falta tocar una tarjeta, se queda en Responder mostrando eso.
+function llego() {
+  if (!esperando || paso !== 2) return;
+  const nuevo = (S.data.campos?.esAt || 0) > esperando || (S.data.archivo?.at || 0) > esperando;
+  if (nuevo && $('#outline > .post')) { esperando = 0; ocupado = false; paso = 3; apuntar('paso', 3); window.scrollTo(0, 0); return; }
+  if ($('#q-gen')?.disabled) { ocupado = true; return; } // escribiendo
+  if (!ocupado) return; // aún no empezó (pide confirmación, guarda lo elegido)
+  esperando = 0; ocupado = false;
+  const cs = [...document.querySelectorAll('#jg > .jg-card')];
+  const extra = (S.data.preguntas?.lista || []).some((p) => p.extra && !String(S.data.respuestas?.[p.id] || '').trim());
+  if (extra) carta = cs.length - 1; // las preguntas que faltan van con la última tarjeta
+  else { const k = cs.findIndex((c) => !c.classList.contains('lista')); if (k >= 0) carta = k; }
+}
+
+// El juego: una tarjeta por pantalla. Las demás se esconden (clase .actual en la que se ve).
+function cartas() {
+  if (S.data.preguntas?.modo !== 'juego') return null;
+  const fold = $('#outline .qfold');
+  if (fold && !fold.open) fold.open = true; // con entregable, la computadora pliega lo elegido
+  const cs = [...document.querySelectorAll('#jg > .jg-card')];
+  if (!cs.length) return null;
+  carta = Math.min(Math.max(0, carta), cs.length - 1);
+  cs.forEach((c, k) => marca(c, 'actual', k === carta));
+  return { n: cs.length, k: carta, pts: cs[carta].querySelector('.jg-pts')?.textContent || '' };
+}
+
+function avance(juego) {
+  const el = $('#avance-jg');
+  if (!el || !juego) return;
+  const [a, b] = el.querySelectorAll('.lbl span');
+  const t = `Pregunta ${juego.k + 1} de ${juego.n}`;
+  if (a.textContent !== t) a.textContent = t;
+  if (b.textContent !== juego.pts) b.textContent = juego.pts;
+  const w = Math.round(((juego.k + 1) / juego.n) * 100) + '%';
+  const i = el.querySelector('i');
+  if (i.style.width !== w) i.style.width = w;
+}
+
+// Las cajas de texto crecen con lo que llevan, pero las de un paso o una tarjeta escondidos se
+// midieron sin verse (salían cortadas). Al mostrarse, se vuelven a medir; solo entonces.
+let medido = '';
+function crecer() {
+  const ahora = paso + ':' + carta;
+  if (ahora === medido) return;
+  medido = ahora;
+  for (const ta of document.querySelectorAll('#outline textarea, #rubric textarea')) {
+    if (!ta.offsetParent || ta.scrollHeight <= ta.clientHeight + 2) continue;
+    ta.style.height = ta.scrollHeight + 2 + 'px';
+  }
+}
+
+// Un paso sin nada que ver todavía lo dice, en una línea.
+function vacio() {
+  const el = $('#pasos-vacio');
+  if (!el) return;
+  const t = paso === 3 && !$('#outline > .post') ? 'Aquí aparece tu entregable cuando escribas la tarea en Responder.'
+    : paso === 4 && $('#rubric').hidden ? 'Esta tarea no trae rúbrica: no hay nota que estimar.' : '';
+  if (el.textContent !== t) el.textContent = t;
+  if (el.hidden !== !t) el.hidden = !t;
+}
+
+// El botón de la pantalla, abajo: lo mismo que dice y lo mismo que hace.
+function espejo(orig) {
+  usados.add(orig);
+  marca(orig, 'en-barra', true);
+  return { texto: orig.textContent.trim(), off: orig.disabled, fn: () => orig.click() };
+}
+
+const volver = () => ({ texto: 'Volver a Tareas', fn: () => $('.bar .back')?.click() });
+
+function accion(juego) {
+  if (paso === 1) return { main: { texto: empezo() ? 'Seguir respondiendo' : 'Empezar a responder', fn: () => irPaso(2) } };
+  if (paso === 2) {
+    const atras = juego && juego.k > 0 ? { texto: 'Anterior', fn: () => otraCarta(-1) } : null;
+    if (juego && juego.k < juego.n - 1) return { main: { texto: 'Siguiente', fn: () => otraCarta(1) }, sec: atras };
+    const gen = $('#q-gen');
+    if (!gen) return { main: { texto: 'Preparando las opciones…', off: true } };
+    // Ya escrita: abajo, ir a verla; "Escribir de nuevo" queda en la pantalla, sin destacar.
+    if (!gen.classList.contains('primary') && !gen.disabled && (S.data.campos?.es || S.data.archivo)) return { main: { texto: 'Ver el entregable', fn: () => irPaso(3) }, sec: atras };
+    return { main: espejo(gen), sec: atras };
+  }
+  if (paso === 3) {
+    const post = $('#outline > .post');
+    if (!post) return { main: { texto: 'Ir a Responder', fn: () => irPaso(2) } };
+    // Listo en inglés: lo siguiente es la nota (descargar o subir quedan en la pantalla: se sube
+    // casi siempre desde la computadora). Si no, el botón de la pantalla (traducir y armar el Word).
+    if (deliveryFresh() && (S.data.rubric || []).length) {
+      return { main: { texto: S.data.grading ? 'Ver la nota' : 'Estimar la nota', fn: () => { irPaso(4); const g = $('#grade-go'); if (!S.data.grading && g && !g.disabled) g.click(); } } };
+    }
+    const orig = post.querySelector('button.primary, a.btn.primary');
+    return { main: orig ? espejo(orig) : volver() };
+  }
+  // Nota
+  if ($('#rubric').hidden) return { main: volver() };
+  const g = $('#grade-go');
+  if (g?.disabled && !g.classList.contains('busy')) return { main: { texto: 'Ir al entregable', fn: () => irPaso(3) } }; // falta traducir (o cambió)
+  if (g && !S.data.grading) return { main: espejo(g) };
+  const fx = $('#fix-send') || $('#fix-go');
+  if (fx) return { main: espejo(fx) };
+  return { main: volver() };
+}
+
+function poner(btn, a) {
+  if (!a) { if (!btn.hidden) btn.hidden = true; btn.accion = null; return; }
+  if (btn.hidden) btn.hidden = false;
+  if (btn.textContent !== a.texto) btn.textContent = a.texto;
+  if (btn.disabled !== !!a.off) btn.disabled = !!a.off;
+  btn.accion = a.fn || null;
+}

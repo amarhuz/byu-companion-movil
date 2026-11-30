@@ -9,6 +9,7 @@ import { getSettings, heavyProvider } from '../core/settings.js';
 import { deliveryFresh } from './campos.js';
 import { agendaMaterial, guideMaterial } from './gathering.js';
 import { renderMaterials } from './materials.js';
+import { enPasos, irPaso, montarPasos, quitarPasos } from './pasos.js';
 import { $, OUTLINE_KINDS, S, TASK_KINDS, escapeHtml, inline, materialsChangedNotice, noteIfStale } from './shared.js';
 import { icon } from '../ui/icons.js';
 
@@ -236,10 +237,11 @@ export function briefHtml(text, done = new Set()) {
 
 // ---------- Barra de pasos de una tarea: donde estoy y que falta ----------
 
-// 1 Entender (briefing y material) · 2 Desarrollar · 3 Entregable · 4 Calificar.
+// 1 Entender (briefing y material) · 2 Responder · 3 Entregable · 4 Nota. En la computadora,
+// saltos dentro de la página; en el teléfono, pantallas (pasos.js).
 export function renderSteps() {
   const nav = $('#steps');
-  if (!OUTLINE_KINDS.has(S.data.kind) || S.todoStatus?.done || closedNow()) { nav.hidden = true; return; }
+  if (!OUTLINE_KINDS.has(S.data.kind) || S.todoStatus?.done || closedNow()) { nav.hidden = true; quitarPasos(); return; }
   const q = S.data.preguntas?.lista || [];
   const r = S.data.respuestas || {};
   const answered = q.length && q.every((p) => (r[p.id] || '').trim());
@@ -248,14 +250,19 @@ export function renderSteps() {
   const built = !!(S.data.campos || S.data.archivo);
   // Calificado: los cuatro pasos hechos (5 = ninguno pendiente).
   const cur = graded ? 5 : delivered ? 4 : built ? 3 : (q.length || S.data.preguntas) ? 2 : 1;
-  const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], ['Entregable', '#outline', built], ['Calificar', '#rubric', !!S.data.grading]];
+  const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], ['Entregable', '#outline', built], ['Nota', '#rubric', !!S.data.grading]];
   nav.hidden = false;
   nav.innerHTML = steps.map(([name, sel, started], k) => {
     const n = k + 1;
     const cls = n < cur ? 'done' : n === cur ? 'now' : '';
-    return `<a href="#" data-go="${sel}" class="${cls}"><span class="n">${n < cur ? '✓' : n}</span>${name}</a>`;
+    return `<a href="#" data-go="${sel}" data-paso="${n}" class="${cls}"><span class="n">${n < cur ? '✓' : n}</span>${name}</a>`;
   }).join('');
-  for (const a of nav.querySelectorAll('[data-go]')) a.addEventListener('click', (e) => { e.preventDefault(); $(a.dataset.go)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  for (const a of nav.querySelectorAll('[data-go]')) a.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (enPasos()) irPaso(+a.dataset.paso);
+    else $(a.dataset.go)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  montarPasos();
 }
 
 // ---------- Tramite: una nota breve y el boton para hacerlo en Canvas ----------

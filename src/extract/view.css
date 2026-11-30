@@ -528,3 +528,58 @@ textarea.jg-pegar { min-height: 120px; max-height: 240px; }
 }
 /* Lo que borra, en rojo y al final del menú */
 #reset-page { color: var(--warn); }
+
+/* ---------- La tarea en pasos (teléfono, docs/16 Fase 2; pasos.js) ----------
+   Entender · Responder · Entregable · Nota: una pantalla cada uno y la acción principal fija
+   abajo. En la computadora nada de esto aplica (body.pasos solo se pone en el teléfono). */
+.accion, .avance-jg, .pasos-vacio { display: none; }
+html.movil body.pasos { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+
+/* Qué se ve en cada paso */
+html.movil body.pasos[data-paso="1"] :is(#outline, #rubric),
+html.movil body.pasos[data-paso="2"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric),
+html.movil body.pasos[data-paso="3"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric),
+html.movil body.pasos[data-paso="4"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #outline) { display: none !important; }
+html.movil body.pasos[data-paso="2"] #outline > .post,
+html.movil body.pasos[data-paso="3"] #outline > :not(.post) { display: none !important; }
+html.movil body.pasos .pasos-vacio:not([hidden]) { display: block; margin: 28px 24px 0; text-align: center; color: var(--soft); font-size: var(--fs-3); line-height: 1.45; }
+
+/* La barra de pasos, como control segmentado: el que se ve, en blanco; lo hecho, con ✓ */
+html.movil body.pasos .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; margin: 10px 16px 0; background: var(--fill); border-radius: 9px; overflow: visible; }
+html.movil body.pasos .steps a { justify-content: center; gap: 3px; min-height: 34px; padding: 0 2px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
+html.movil body.pasos .steps a .n { display: none; }
+html.movil body.pasos .steps a.done .n { display: inline; min-width: 0; height: auto; line-height: 1; background: none; color: var(--ok); font-size: 12px; }
+html.movil body.pasos .steps a.visto { background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .14); font-weight: 600; }
+html.movil body.pasos .steps a.now:not(.visto) { color: var(--accent); }
+
+/* La acción principal, fija abajo; con el teclado abierto se aparta (no tapa lo que se escribe) */
+html.movil body.pasos .accion { display: flex; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--line-2); }
+html.movil body.pasos .accion button { min-height: 50px; border-radius: 12px; font-size: 17px; font-weight: 600; justify-content: center; text-align: center; }
+html.movil body.pasos .accion button[hidden] { display: none; }
+html.movil body.pasos .accion .main { flex: 1; }
+html.movil body.pasos .accion .sec { flex: none; padding: 0 18px; background: var(--fill); border: 0; color: var(--ink); }
+html.movil body.pasos .accion button:disabled { opacity: .55; }
+html.movil body.pasos:has(:is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="file"]), [contenteditable="true"]):focus) .accion { display: none; }
+html.movil body.pasos :is(textarea, [contenteditable="true"]) { scroll-margin: 90px 0 120px; }
+/* El botón que está abajo no se repite en la pantalla; los demás de la pantalla, sin destacar */
+html.movil body.pasos .en-barra { display: none !important; }
+html.movil body.pasos :is(#outline, #rubric) :is(button.primary, .btn.primary) { background: var(--fill); border-color: transparent; color: var(--accent); }
+
+/* Responder y Entregable: una sola capa (sin tarjeta dentro de tarjeta) */
+html.movil body.pasos #outline { background: none; border: 0; box-shadow: none; padding: 0; margin-top: 14px; }
+html.movil body.pasos #outline > h2 { margin: 0 4px 10px; }
+html.movil body.pasos #outline > .post { margin: 0; padding: 16px; background: var(--surface); border-radius: 12px; }
+html.movil body.pasos #outline > .btns { margin: 14px 4px 0; }
+
+/* El juego: una tarjeta por pantalla, con su avance arriba */
+html.movil body.pasos[data-paso="2"] #outline .qfold > summary { display: none; }
+html.movil body.pasos[data-juego] #jg > .jg-card:not(.actual) { display: none; }
+html.movil body.pasos[data-juego]:not([data-primera]) :is(.jg-dados, .qprev) { display: none; }
+html.movil body.pasos[data-juego]:not([data-ultima]) #outline .q.extra { display: none; }
+html.movil body.pasos[data-juego] .jg-card { border: 0; border-radius: 12px; padding: 16px; }
+html.movil body.pasos[data-juego] .jg-card .jg-pts { display: none; }
+html.movil body.pasos #outline .q.extra { margin: 0 0 12px; border-radius: 12px; }
+html.movil body.pasos[data-paso="2"][data-juego] .avance-jg { display: block; margin: 14px 20px 0; }
+.avance-jg .lbl { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 13px; color: var(--soft); }
+.avance-jg .pista { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.avance-jg .pista i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--accent); transition: width .25s ease; }

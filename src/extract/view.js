@@ -12,6 +12,7 @@ import { ensureTranscript, renderReadMark, renderReadingBrief, renderReadingLink
 import { $, OUTLINE_KINDS, S, TASK_KINDS, confirmInline, fail, note, prep, render } from './shared.js';
 import { closedNow, loadTodoStatus, paintDue, renderBrief, renderSteps, renderTramite, renderOpcional } from './task.js';
 import { renderMessage } from './message.js';
+import { montarPasosSiToca } from './pasos.js';
 
 // Vista de la extraccion: entrada. Carga el extracto, decide que vista aplica (tarea,
 // lectura, anuncio, Gathering, devocional, cuestionario) y arranca sus modulos. Cada
@@ -87,6 +88,9 @@ async function init() {
   wire();
   $('#reset-page')?.addEventListener('click', resetPage);
   render();
+  // En el teléfono, la tarea en pasos desde el primer momento (pasos.js): sin ver antes la página
+  // entera y luego recogerse.
+  await montarPasosSiToca().catch((err) => console.warn('[BYU Companion] pasos:', err?.message));
   // El estado de entrega no depende del material: se pide a la vez (P2/P6). La vista
   // pinta la fecha con lo que sepa y la corrige al llegar.
   const status = loadTodoStatus().then(() => { renderReadMark(); paintDue(); if (OUTLINE_KINDS.has(S.data.kind)) renderSteps(); });
