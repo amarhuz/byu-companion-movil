@@ -16,6 +16,7 @@ import { prepararCola } from '../core/preparar.js';
 import { prepararAnuncio } from '../core/anuncio.js';
 import { probarModelo } from '../core/modelos.js';
 import { ask } from '../core/messaging.js';
+import { markDone } from '../core/canvas-write.js';
 import { icon } from '../ui/icons.js';
 
 const $ = (s) => document.querySelector(s);
@@ -87,7 +88,7 @@ async function init() {
   // En el teléfono, volver a Tareas desde una tarea la muestra tal como estaba (bfcache, Fase 3):
   // lo avanzado en la tarea (su estado en la fila) se repinta, y lo viejo de Canvas se relee.
   window.addEventListener('pageshow', (e) => { if (e.persisted) { soonRender(); alVolver(); } });
-  if (globalThis.BYU_MOVIL) tirarParaActualizar();
+  if (globalThis.BYU_MOVIL) { tirarParaActualizar(); deslizarFilas(); }
   // Al abrir, solo se lee Canvas si lo guardado tiene más de diez minutos (Actualizar
   // siempre lee). Así abrir y cerrar Qué toca no cuesta 18 peticiones cada vez.
   // El modelo de la nube: si hay uno más nuevo de su familia, se avisa arriba de Tareas.
@@ -235,7 +236,7 @@ async function checkDeliveries() {
       const sub = a?.submission;
       // El 0 que pone Canvas por falta sale "graded": no es una entrega.
       const done = isDelivered(sub, a.submission_types || []);
-      if (done && !it.submitted) { it.submitted = true; it.graded = sub.workflow_state === 'graded'; changed = true; }
+      if (done && !it.submitted) { it.submitted = true; it.canvasHecho = true; it.graded = sub.workflow_state === 'graded'; changed = true; }
     } catch { /* sin red: se vera al Actualizar */ }
   }));
   return changed;
@@ -254,7 +255,9 @@ async function render() {
   readMarks = (await chrome.storage.local.get('readMarks')).readMarks || {};
   // La marca de la extension vale para lecturas y tambien para tramites y opcionales que
   // Canvas no registra como entregados (encuestas externas).
-  for (const it of items) if (readMarks[it.url]) it.submitted = true;
+  // Lo que Canvas da por hecho y lo marcado aquí, por separado: desmarcar una lectura (deslizando
+  // su fila, en el teléfono) la devuelve a la lista. Antes la marca se quedaba hasta releer Canvas.
+  for (const it of items) { if (!('canvasHecho' in it)) it.canvasHecho = !!it.submitted; it.submitted = it.canvasHecho || !!readMarks[it.url]; }
   await attachOrder();
   renderCourses();
   for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
@@ -375,7 +378,17 @@ function filaTarea(it, now, a) {
     : vencio ? `<span class="late solo-extension">${vencio}</span>`
     : dayStart(due) === dayStart(now) ? `<span class="soon">en ${Math.max(1, Math.round((due - now) / 36e5))} h</span>` : '';
   const attrs = canOpen ? `href="#" data-open="${esc(it.url)}"` : `href="${esc(it.url)}" target="_blank" rel="noreferrer"`;
-  return `<a class="fila${done ? ' done' : ''}" ${attrs}><span class="k k-${k}">${icon(k)}</span><span class="cuerpo"><span class="t">${esc(it.title)}</span><span class="m">${esc(meta.join(' · '))}${vencio ? `<span class="late solo-movil">· ${vencio}</span>` : ''}${done ? '' : estadoDe(it, a)}</span></span><span class="lado">${lado}</span>${CHEV}</a>`;
+  return `<a class="fila${done ? ' done' : ''}" ${attrs}${marcaDe(it)}><span class="k k-${k}">${icon(k)}</span><span class="cuerpo"><span class="t">${esc(it.title)}</span><span class="m">${esc(meta.join(' · '))}${vencio ? `<span class="late solo-movil">· ${vencio}</span>` : ''}${done ? '' : estadoDe(it, a)}</span></span><span class="lado">${lado}</span>${CHEV}</a>`;
+}
+
+// Lo que se marca deslizando la fila (teléfono): lecturas, devocionales, trámites y opcionales, como
+// su botón "Marcar como leída / lista"; las tareas no (se entregan). Lo que Canvas ya da por
+// hecho no se desmarca desde aquí.
+const DE_ENTREGA = new Set(['Tarea', 'Discusión', 'Cuestionario', 'Gathering']);
+function marcaDe(it) {
+  const marcable = !DE_ENTREGA.has(it.kind) || ((isTramite(it.title) || isOpcional(it.title)) && it.kind !== 'Gathering');
+  if (!marcable || it.canvasHecho || it.excused || !it.url) return '';
+  return ` data-marca="${esc(it.url)}" data-tipo="lectura" data-hecha="${readMarks[it.url] ? 1 : 0}"`;
 }
 
 // El estado de una tarea escrita según lo hecho en la extensión (avance.js).
@@ -493,19 +506,19 @@ const fechaMovil = (iso) => (iso ? `<span class="solo-movil">· ${esc(corta(iso)
 function gradeRow(g) {
   const vis = !!readMarks[g.key];
   const meta = [`Nota ${g.score ?? '?'}${g.points != null ? ' / ' + g.points : ''}`, g.by].filter(Boolean).join(' · ');
-  return `<a class="fila${vis ? ' done' : ''}" href="#" data-open="${esc(g.url)}"><span class="k k-nota">${icon('nota')}</span><span class="cuerpo"><span class="t">${esc(g.title)}</span><span class="m">${esc(meta)}${fechaMovil(g.gradedAt)}</span></span><span class="lado">${fechaAncha(g.gradedAt)}</span>${CHEV}</a>`;
+  return `<a class="fila${vis ? ' done' : ''}" href="#" data-open="${esc(g.url)}" data-marca="${esc(g.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-nota">${icon('nota')}</span><span class="cuerpo"><span class="t">${esc(g.title)}</span><span class="m">${esc(meta)}${fechaMovil(g.gradedAt)}</span></span><span class="lado">${fechaAncha(g.gradedAt)}</span>${CHEV}</a>`;
 }
 
 // Un mensaje de la bandeja: asunto, de quién, y abre la vista del mensaje en la extensión.
 function msgRow(m) {
   const vis = !!readMarks[m.key];
-  return `<a class="fila${vis ? ' done' : ''}" href="#" data-msg="${esc(m.id)}"><span class="k k-mensaje">${icon('mail')}</span><span class="cuerpo"><span class="t">${esc(m.subject)}</span><span class="m">${esc(['Mensaje', m.from].filter(Boolean).join(' · '))}${fechaMovil(m.at)}</span></span><span class="lado">${fechaAncha(m.at)}</span>${CHEV}</a>`;
+  return `<a class="fila${vis ? ' done' : ''}" href="#" data-msg="${esc(m.id)}" data-marca="${esc(m.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-mensaje">${icon('mail')}</span><span class="cuerpo"><span class="t">${esc(m.subject)}</span><span class="m">${esc(['Mensaje', m.from].filter(Boolean).join(' · '))}${fechaMovil(m.at)}</span></span><span class="lado">${fechaAncha(m.at)}</span>${CHEV}</a>`;
 }
 
 function annRow(a) {
   const seen = !!readMarks[a.url];
   const extra = [a.videos ? `${a.videos} video${a.videos > 1 ? 's' : ''}` : '', a.chars ? '' : 'solo video'].filter(Boolean);
-  return `<a class="fila${seen ? ' done' : ''}" href="#" data-open="${esc(a.url)}"><span class="k k-anuncio">${icon('anuncio')}</span><span class="cuerpo"><span class="t">${esc(a.title)}</span><span class="m">${esc(['Anuncio', ...extra].join(' · '))}${fechaMovil(a.posted)}</span></span><span class="lado">${fechaAncha(a.posted)}</span>${CHEV}</a>`;
+  return `<a class="fila${seen ? ' done' : ''}" href="#" data-open="${esc(a.url)}" data-marca="${esc(a.url)}" data-tipo="aviso" data-hecha="${seen ? 1 : 0}"><span class="k k-anuncio">${icon('anuncio')}</span><span class="cuerpo"><span class="t">${esc(a.title)}</span><span class="m">${esc(['Anuncio', ...extra].join(' · '))}${fechaMovil(a.posted)}</span></span><span class="lado">${fechaAncha(a.posted)}</span>${CHEV}</a>`;
 }
 
 // Lo hecho no "vencio": se dice que esta entregada, calificada o revisada. El rojo se queda
@@ -633,6 +646,79 @@ function tirarParaActualizar() {
     globalThis.BYU_MOVIL?.sincronizar?.().catch(() => {});
     refresh();
   });
+}
+
+// ---------- Deslizar una fila para marcarla (teléfono, docs/16 Fase 3) ----------
+// Como en Mail: deslizar a la izquierda una lectura la marca como leída (también en Canvas, como su
+// botón) y un aviso, como visto; lo ya marcado se desmarca igual. Un poco descubre el botón; más
+// de la mitad, lo hace. El toque que termina un deslizamiento no abre la fila.
+const ANCHO_BOTON = 96;
+function deslizarFilas() {
+  const out = $('#out');
+  let fila = null, x0 = 0, y0 = 0, dx = 0, eje = '', abierta = null, tragar = false;
+  const etiqueta = (f) => { const hecha = f.dataset.hecha === '1'; const aviso = f.dataset.tipo === 'aviso'; return hecha ? (aviso ? 'No visto' : 'No leída') : (aviso ? 'Visto' : 'Leída'); };
+  const boton = (f) => { if (!f.querySelector('.desliz')) f.insertAdjacentHTML('beforeend', `<span class="desliz ${f.dataset.hecha === '1' ? 'quitar' : f.dataset.tipo}" role="button">${etiqueta(f)}</span>`); };
+  const cerrar = (f) => {
+    if (!f) return;
+    f.style.transition = ''; f.style.transform = '';
+    if (abierta === f) abierta = null;
+    setTimeout(() => { if (abierta !== f) f.querySelector('.desliz')?.remove(); }, 260);
+  };
+  out.addEventListener('touchstart', (e) => {
+    const f = e.target.closest('.fila[data-marca]');
+    if (abierta && f !== abierta && !e.target.closest('.desliz')) cerrar(abierta);
+    fila = f && e.touches.length === 1 ? f : null;
+    if (!fila) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; eje = '';
+  }, { passive: true });
+  out.addEventListener('touchmove', (e) => {
+    if (!fila) return;
+    const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (!eje) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; eje = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'; }
+    if (eje !== 'x') return;
+    dx = Math.min(0, (fila === abierta ? -ANCHO_BOTON : 0) + mx);
+    boton(fila);
+    fila.style.transition = 'none';
+    fila.style.transform = `translateX(${dx}px)`;
+    fila.classList.toggle('lejos', -dx > fila.offsetWidth * 0.5);
+  }, { passive: true });
+  out.addEventListener('touchend', () => {
+    const f = fila;
+    fila = null;
+    if (!f || eje !== 'x') return;
+    tragar = true; setTimeout(() => { tragar = false; }, 450);
+    f.style.transition = '';
+    f.classList.remove('lejos');
+    if (-dx > f.offsetWidth * 0.5) { f.style.transform = 'translateX(-100%)'; marcarFila(f); return; }
+    if (-dx > ANCHO_BOTON / 2) { f.style.transform = `translateX(-${ANCHO_BOTON}px)`; abierta = f; }
+    else cerrar(f);
+  });
+  out.addEventListener('click', (e) => {
+    const b = e.target.closest('.desliz');
+    const f = e.target.closest('.fila');
+    if (b) { e.preventDefault(); e.stopPropagation(); marcarFila(b.closest('.fila')); return; }
+    if (tragar || (f && f === abierta)) { e.preventDefault(); e.stopPropagation(); if (f === abierta) cerrar(f); }
+  }, true);
+}
+
+async function marcarFila(f) {
+  const key = f.dataset.marca;
+  const lectura = f.dataset.tipo === 'lectura';
+  const m = (await chrome.storage.local.get('readMarks')).readMarks || {};
+  const on = !m[key];
+  const urls = [key];
+  // Una lectura se marca con su lección del Resource Center, como en su vista.
+  if (lectura) {
+    const e = (await listExtracts()).find((x) => sameUrl(x.url) === sameUrl(key));
+    const d = e ? await getExtract(e.id).catch(() => null) : null;
+    if (d?.lessonUrl) urls.push(d.lessonUrl);
+  }
+  for (const u of urls) { if (on) m[u] = Date.now(); else delete m[u]; }
+  await chrome.storage.local.set({ readMarks: m });
+  // El mismo "Mark done" en Canvas que da su botón (lo único que se escribe en Canvas).
+  const ref = lectura ? parseItemUrl(key) : null;
+  if (ref?.kind === 'pages') markDone(ref.origin, ref.courseId, key, on).catch((err) => note('No se pudo marcar en Canvas: ' + humanError(err)));
+  render();
 }
 
 // ---------- Menudencias ----------

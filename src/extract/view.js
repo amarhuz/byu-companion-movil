@@ -14,6 +14,7 @@ import { closedNow, loadTodoStatus, paintDue, renderBrief, renderSteps, renderTr
 import { renderMessage } from './message.js';
 import { montarPasosSiToca } from './pasos.js';
 import { translateAll } from './translate.js';
+import { montarLector } from './lector.js';
 
 // Vista de la extraccion: entrada. Carga el extracto, decide que vista aplica (tarea,
 // lectura, anuncio, Gathering, devocional, cuestionario) y arranca sus modulos. Cada
@@ -157,7 +158,7 @@ async function init() {
   if (isTask) { prep('material', S.data.materials && !S.data.materialsPartial ? 'done' : 'now'); prep('Destacados', S.data.briefing && S.data.briefingKind === 'task' ? 'done' : 'wait'); prep('preguntas', S.data.preguntas ? 'done' : 'wait'); }
   if (TASK_KINDS.has(S.data.kind)) await renderMaterials();
   if (isTask) prep('material', 'done');
-  if (S.data.kind === 'Lectura' || S.data.kind === 'Devocional') { await refreshOldReading(); await ensureTranscript(); renderReadingBrief(); renderReadingLinks(); return; }
+  if (S.data.kind === 'Lectura' || S.data.kind === 'Devocional') { montarLector(); await refreshOldReading(); await ensureTranscript(); renderReadingBrief(); renderReadingLinks(); return; }
   // Las preguntas de Responder esperan a que los Destacados adjunten las lecciones que
   // mandan estudiar (P5): si ya estaban hechos, no esperan nada.
   const hadBrief = !!(S.data.briefing && S.data.briefingKind === 'task');

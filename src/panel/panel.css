@@ -110,3 +110,11 @@ html.movil .grade, html.movil .item, html.movil .ask { border: 0; box-shadow: no
 .tirar { display: none; }
 html.movil .tirar { display: grid; place-items: end center; position: absolute; left: 0; right: 0; top: -56px; height: 56px; padding-bottom: 14px; font-size: 13px; color: var(--soft); }
 html.movil .tirar.listo { color: var(--accent); font-weight: 600; }
+/* Deslizar una fila para marcarla (teléfono, panel.js: deslizarFilas). El botón vive pegado a la
+   derecha de la fila y aparece al correrla; la lista recorta lo que sobra. */
+html.movil .filas { position: relative; }
+html.movil .fila[data-marca] { touch-action: pan-y; }
+html.movil .fila { transition: background var(--ease), transform .24s cubic-bezier(.2, .85, .25, 1); }
+.desliz { position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; display: flex; align-items: center; padding-left: 24px; background: var(--ok); color: #fff; font-size: 15px; font-weight: 600; }
+.desliz.aviso { background: var(--accent); }
+.desliz.quitar { background: #8e8e93; }

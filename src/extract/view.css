@@ -659,3 +659,16 @@ html.movil .campos[data-lang="en"] .field.editando::after { content: "Se corrige
 /* La vista "Ver cómo queda" sobra: la vista en inglés ya es lo que se entrega. */
 html.movil .campos :is(#cam-prev, .preview) { display: none; }
 html.movil .campos .fdoc th { border: 1px solid var(--line); padding: 5px 8px; background: var(--fill); text-align: left; font-weight: 600; }
+
+/* ---------- El lector (teléfono, docs/16 Fase 3; lector.js) ----------
+   Lecturas y devocionales: la letra con "Aa", la barra de avance bajo el título y "Marcar como
+   leída" al final de lo que se lee. */
+.avance-lectura, .fin-lectura { display: none; }
+html.movil body.lector .avance-lectura { display: block; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; }
+html.movil body.lector .avance-lectura i { display: block; width: 0; height: 100%; background: var(--accent); transition: width .12s linear; }
+html.movil body.lector .aa { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+html.movil body.lector .tam button { min-width: 56px; justify-content: center; }
+html.movil body.lector :is(.short .doc.short, #out.doc) { font-size: var(--lector, 19px); line-height: 1.6; }
+html.movil body.lector .brief dl { font-size: calc(var(--lector, 19px) - 2px); }
+html.movil body.lector .fin-lectura { display: flex; justify-content: center; margin: 26px 16px 44px; }
+html.movil body.lector .fin-lectura button { width: 100%; max-width: 420px; min-height: 50px; justify-content: center; border-radius: 12px; font-size: 17px; font-weight: 600; }
