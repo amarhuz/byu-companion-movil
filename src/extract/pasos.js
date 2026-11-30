@@ -111,9 +111,9 @@ const dato = (k, v) => { const b = document.body; if (v == null) { if (k in b.da
 
 function pintar() {
   if (!paso || !barra) return;
+  llego(); // primero: puede cambiar de paso, y lo que se mide abajo tiene que ser lo que ya se ve
   dato('paso', String(paso));
   for (const a of document.querySelectorAll('#steps [data-paso]')) marca(a, 'visto', +a.dataset.paso === paso);
-  llego();
   const juego = paso === 2 ? cartas() : null;
   dato('juego', juego ? '' : null);
   dato('primera', juego && juego.k === 0 ? '' : null);
@@ -167,16 +167,21 @@ function avance(juego) {
   if (i.style.width !== w) i.style.width = w;
 }
 
-// Las cajas de texto crecen con lo que llevan, pero las de un paso o una tarjeta escondidos se
-// midieron sin verse (salían cortadas). Al mostrarse, se vuelven a medir; solo entonces.
+// Las cajas de texto se ajustan a lo que llevan, pero las de un paso o una tarjeta escondidos se
+// midieron sin verse: salían todas con la misma altura, cortando un correo largo y dejando
+// enorme un asunto de una línea (30-11, W06 en el iPhone). Cada caja se mide la primera vez que
+// se ve, y otra vez en cada cambio de paso o de tarjeta; al escribir, la ajusta su propia pantalla.
+let medidas = new WeakSet();
 let medido = '';
+const minimo = (ta) => (ta.classList.contains('inline') ? 38 : ta.classList.contains('jg-ta') ? 44 : 64);
 function crecer() {
   const ahora = paso + ':' + carta;
-  if (ahora === medido) return;
-  medido = ahora;
+  if (ahora !== medido) { medido = ahora; medidas = new WeakSet(); }
   for (const ta of document.querySelectorAll('#outline textarea, #rubric textarea')) {
-    if (!ta.offsetParent || ta.scrollHeight <= ta.clientHeight + 2) continue;
-    ta.style.height = ta.scrollHeight + 2 + 'px';
+    if (medidas.has(ta) || !ta.offsetParent) continue; // escondida: se mide al verse
+    medidas.add(ta);
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(minimo(ta), ta.scrollHeight + 2) + 'px';
   }
 }
 
@@ -205,6 +210,9 @@ function accion(juego) {
     const atras = juego && juego.k > 0 ? { texto: 'Anterior', fn: () => otraCarta(-1) } : null;
     if (juego && juego.k < juego.n - 1) return { main: { texto: 'Siguiente', fn: () => otraCarta(1) }, sec: atras };
     const gen = $('#q-gen');
+    // "¿Escribir de nuevo? … Sí · No": mientras se confirma, el botón no está; abajo, lo mismo.
+    const conf = $('#outline .confirm');
+    if (!gen && conf) return { main: { texto: 'Sí, ' + (conf.textContent.match(/¿([^?]+)\?/)?.[1] || 'seguir').toLowerCase(), fn: () => conf.children[1].click() }, sec: { texto: 'No', fn: () => conf.children[2].click() } };
     if (!gen) return { main: { texto: 'Preparando las opciones…', off: true } };
     // Ya escrita: abajo, ir a verla; "Escribir de nuevo" queda en la pantalla, sin destacar.
     if (!gen.classList.contains('primary') && !gen.disabled && (S.data.campos?.es || S.data.archivo)) return { main: { texto: 'Ver el entregable', fn: () => irPaso(3) }, sec: atras };

@@ -625,3 +625,8 @@ html.movil .materials :is(.kids, .others) > summary { list-style: none; }
 html.movil .materials :is(.kids, .others) > summary::-webkit-details-marker { display: none; }
 html.movil .materials :is(.kids, .others) > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin: 0 6px 0 2px; transition: transform var(--ease); }
 html.movil .materials :is(.kids, .others)[open] > summary::before { transform: rotate(45deg); }
+/* Darle instrucciones al entregable (teléfono): la caja a todo el ancho y los botones debajo
+   (en fila no cabía: "Dile algo" quedaba cortado al lado de Enviar y Deshacer). */
+html.movil .campos .chat .ask { flex-wrap: wrap; }
+html.movil .campos .chat .ask textarea { flex: 1 1 100%; height: auto; min-height: 64px; }
+html.movil .campos .chat .ask button { min-height: 40px; padding: 0 16px; }
