@@ -8,11 +8,11 @@ import { getSettings, saveSettings } from '../core/settings.js';
 import { humanError } from '../core/errores.js';
 import { listTodo, listAnnouncements, listFeedback, listConversations, listCourses, courseGrade, isDelivered, parseItemUrl } from '../core/canvas-api.js';
 import { api, extractItem, isTramite, isOpcional } from '../core/canvas.js';
-import { saveExtract, listExtracts, getExtract, sameUrl } from '../core/library.js';
+import { saveExtract, listExtracts, getExtract, sameUrl, updateExtract } from '../core/library.js';
 import { avanceDe } from '../core/avance.js';
 import { moduleOrder, pathKey } from '../core/carga.js';
 import { sortWork, dayStart } from '../core/orden.js';
-import { prepararCola } from '../core/preparar.js';
+import { prepararCola, olvidarGenerado } from '../core/preparar.js';
 import { prepararAnuncio } from '../core/anuncio.js';
 import { probarModelo } from '../core/modelos.js';
 import { ask } from '../core/messaging.js';
@@ -52,6 +52,15 @@ async function init() {
     return;
   }
   $('#refresh').addEventListener('click', () => { $('#menu').open = false; refresh(); });
+  // Rehacer la semana: dos toques (cuesta IA); el segundo, con lo que va a pasar escrito.
+  $('#rehacer')?.addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = 'Toca otra vez: Destacados, versiones cortas y preguntas sin empezar, de nuevo'; setTimeout(() => { delete b.dataset.seguro; b.textContent = 'Rehacer lo de esta semana'; }, 6000); return; }
+    delete b.dataset.seguro; b.textContent = 'Rehacer lo de esta semana';
+    $('#menu').open = false;
+    rehacerSemana().then(() => { prepProgress = 'Semana rehecha'; paintStamp(); setTimeout(() => { if (prepProgress === 'Semana rehecha') { prepProgress = ''; paintStamp(); } }, 5000); })
+      .catch((err) => { prepProgress = ''; paintStamp(); note('No se pudo rehacer la semana: ' + humanError(err)); });
+  });
   $('#open-options').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
   const { todoCache, annCache, gradeCache, inboxCache, courseGradeCache, panelTab } = await chrome.storage.local.get(['todoCache', 'annCache', 'gradeCache', 'inboxCache', 'courseGradeCache', 'panelTab']);
   // La vista: la del enlace (#avisos, al volver de un aviso), o la última que se usó.
@@ -152,7 +161,42 @@ async function refresh() {
 // una vez. Mientras, arriba, por donde va.
 // Solo la computadora prepara por adelantado (Daniel, 28-11: en el teléfono la IA se paga por
 // API; ahí se genera solo lo que abre). Lo que prepara la computadora llega por la nube.
-async function prepararSemana() {
+// Lo de la semana que se prepara: lo pendiente que vence antes del domingo que viene (sin
+// trámites ni opcionales) y los anuncios recientes sin ver.
+async function deLaSemana() {
+  // Las marcas de leido y visto se leen aqui: al abrir, render() corre a la vez y puede no
+  // haberlas cargado, y entonces lo ya leido (o los anuncios ya vistos) se preparaba igual.
+  const { readMarks: marks = {} } = await chrome.storage.local.get('readMarks');
+  const weekEnd = sundayOf(Date.now()) + 8 * DAY;
+  const pending = items.filter((it) => !it.submitted && !marks[it.url] && !it.excused && it.due && Date.parse(it.due) < weekEnd && !isOpcional(it.title) && !isTramite(it.title) && ['Tarea', 'Discusión', 'Cuestionario', 'Lectura', 'Devocional', 'Gathering'].includes(it.kind) && parseItemUrl(it.url));
+  const ordered = sortWork(pending).sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
+  // Solo anuncios de los ultimos 10 dias, sin ver, hasta 4 (los mas nuevos): uno viejo sin
+  // abrir no se paga por adelantado; si Daniel lo abre, se genera entonces.
+  const unseen = anns.filter((a) => !marks[a.url] && parseItemUrl(a.url) && Date.now() - Date.parse(a.posted || 0) < 10 * DAY).slice(0, 4);
+  return { ordered, unseen };
+}
+
+// Rehacer la semana (computadora, menú •••; Daniel, 30-11): lo generado de lo de esta semana se
+// olvida (core/preparar.js: olvidarGenerado, nunca su trabajo) y se prepara otra vez, con su avance
+// arriba. La IA se paga una vez por cada cosa, como al preparar la semana.
+async function rehacerSemana() {
+  if (!origin || globalThis.BYU_MOVIL) return;
+  while (preparing) await new Promise((r) => setTimeout(r, 500)); // una preparación en marcha: se espera
+  prepProgress = 'Rehaciendo la semana…'; paintStamp();
+  await nubeLista();
+  const { ordered, unseen } = await deLaSemana();
+  const index = await listExtracts();
+  const de = (url) => { const ref = parseItemUrl(url); return index.find((e) => sameUrl(e.url) === sameUrl(url) || (ref && sameUrl(e.url) === sameUrl(ref.url))); };
+  for (const x of [...ordered, ...unseen]) {
+    const e = de(x.url);
+    if (!e) continue;
+    const data = await getExtract(e.id).catch(() => null);
+    if (data) await updateExtract(e.id, olvidarGenerado(data));
+  }
+  await prepararSemana({ rehaciendo: true });
+}
+
+async function prepararSemana({ rehaciendo = false } = {}) {
   if (!origin || preparing || globalThis.BYU_MOVIL) return;
   preparing = true;
   let changed = false;
@@ -161,23 +205,16 @@ async function prepararSemana() {
     // Primero lo que ya preparó el otro aparato (la nube): si no, el teléfono rehacía lo que la
     // computadora ya tenía listo (y pagaba la IA dos veces), y al revés.
     await nubeLista();
-    // Las marcas de leido y visto se leen aqui: al abrir, render() corre a la vez y puede no
-    // haberlas cargado, y entonces lo ya leido (o los anuncios ya vistos) se preparaba igual.
-    const { readMarks: marks = {} } = await chrome.storage.local.get('readMarks');
-    const weekEnd = sundayOf(Date.now()) + 8 * DAY;
-    const pending = items.filter((it) => !it.submitted && !marks[it.url] && !it.excused && it.due && Date.parse(it.due) < weekEnd && !isOpcional(it.title) && !isTramite(it.title) && ['Tarea', 'Discusión', 'Cuestionario', 'Lectura', 'Devocional', 'Gathering'].includes(it.kind) && parseItemUrl(it.url));
-    const ordered = sortWork(pending).sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
-    // Solo anuncios de los ultimos 10 dias, sin ver, hasta 4 (los mas nuevos): uno viejo sin
-    // abrir no se paga por adelantado; si Daniel lo abre, se genera entonces.
-    const unseen = anns.filter((a) => !marks[a.url] && parseItemUrl(a.url) && Date.now() - Date.parse(a.posted || 0) < 10 * DAY).slice(0, 4);
+    const { ordered, unseen } = await deLaSemana();
     // "Preparando la semana: 3 de 9" (sin girar nada): abrir algo antes de que llegue su
     // turno lo genera en ese momento, y sin esto no se sabia por que (22-09). Solo aparece
-    // si tarda: con todo ya hecho, la pasada dura un instante.
+    // si tarda: con todo ya hecho, la pasada dura un instante. Rehaciendo, desde el principio.
     const total = ordered.length + unseen.length;
     let done = 0;
-    let shown = false;
-    const label = () => { if (shown) { prepProgress = `Preparando la semana: ${Math.min(done + 1, total)} de ${total}`; paintStamp(); } };
-    showTimer = setTimeout(() => { shown = true; label(); }, 1500);
+    let shown = rehaciendo;
+    const label = () => { if (shown) { prepProgress = `${rehaciendo ? 'Rehaciendo' : 'Preparando'} la semana: ${Math.min(done + 1, total)} de ${total}`; paintStamp(); } };
+    label();
+    if (!rehaciendo) showTimer = setTimeout(() => { shown = true; label(); }, 1500);
     await prepararCola(origin, ordered, (it, ok) => { if (ok) changed = true; done++; label(); });
     for (const a of unseen) {
       try { if (await prepararAnuncio(a.url)) changed = true; }

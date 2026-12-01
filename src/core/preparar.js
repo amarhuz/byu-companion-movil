@@ -211,6 +211,16 @@ const answered = (data) => data.preguntas?.modo !== 'juego' && Object.entries(da
 const touched = (data) => data.preguntas?.modo === 'juego' ? (data.juego?.toques || 0) > 0 : answered(data);
 const fieldsSig = (fs) => JSON.stringify((fs || []).map((f) => [f.type, f.label, f.hint || '']));
 
+// Rehacer la semana (Daniel, 30-11: "cambiamos cómo se genera todo"): lo que hizo la IA se olvida
+// para que la preparación lo haga otra vez con las reglas de ahora. Nunca su trabajo: respuestas,
+// entregable, nota, adjuntos, lo quitado o incluido en Material, las transcripciones de video. Las
+// preguntas de Responder, solo si no empezó. Devuelve el parche que hay que guardar.
+export function olvidarGenerado(data) {
+  const patch = { briefing: '', briefingKind: '', briefingAt: 0, short: '', leadBrief: '', prepAt: 0 };
+  if (OUTLINE_KINDS.has(data.kind) && data.preguntas && !touched(data) && sinTrabajo(data) && !data.archivo) patch.preguntas = null;
+  return patch;
+}
+
 // Las preguntas salen de los campos de la plantilla (o los define el modelo si no hay),
 // de la rubrica y del material. Devuelve el parche guardado, o null si ya estaban.
 // Si se hicieron con un detector anterior y los huecos cambiaron, se rehacen solas mientras
