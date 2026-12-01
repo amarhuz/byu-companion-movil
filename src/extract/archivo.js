@@ -17,7 +17,7 @@ import { plantillaXlsxDe } from '../core/materiales.js';
 import { celdasDeEntrada, celdasValidas, comprobar, graficosValidos, leerXlsx, rellenarXlsx, vistaPlantilla } from '../core/xlsxplantilla.js';
 import { applyDictated, buildXlsx, cellsInSteps, dictatedInSteps, missingBySheet, missingCells, sheetHtml, sheetText, splitRange, splitRef, splitSteps } from '../core/xlsx.js';
 import { ensureStudentName, shortName, templateBytes } from './campos.js';
-import { renderRubric } from './grading.js';
+import { estimarSolo, renderRubric } from './grading.js';
 import { renderEntrega } from './entrega.js';
 import { renderSteps } from './task.js';
 import { $, S, busy, confirmInline, escapeHtml, hint, idle, inline, markHint, note } from './shared.js';
@@ -176,6 +176,7 @@ async function crearArchivo() {
     paint();
     renderRubric();
     $('#outline .post.archivo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    estimarSolo(); // Paso 3: creado, la nota se estima sola
   } catch (err) {
     idle(btn);
     if (st) st.textContent = 'No se pudo crear: ' + humanError(err);
@@ -234,6 +235,7 @@ async function rellenarPlantilla() {
     paint();
     renderRubric();
     $('#outline .post.archivo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    estimarSolo(); // Paso 3: creado, la nota se estima sola
   } catch (err) {
     idle(btn);
     if (st) st.textContent = 'No se pudo rellenar: ' + humanError(err);

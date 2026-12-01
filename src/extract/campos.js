@@ -20,7 +20,7 @@ import { parseJson } from '../core/prompts.js';
 import { getSettings, heavyProvider, saveSettings } from '../core/settings.js';
 import { downloadXlsx, partsForGradingArchivo } from './archivo.js';
 import { addFollowUps, answersForFill, autosize, flushAnswers } from './responder.js';
-import { renderRubric } from './grading.js';
+import { estimarSolo, renderRubric } from './grading.js';
 import { $, S, busy, escapeHtml, hint, idle, markHint, mdToHtml, note } from './shared.js';
 import { icon } from '../ui/icons.js';
 import { renderEntrega } from './entrega.js';
@@ -212,6 +212,9 @@ export async function generateCampos() {
     renderCampos();
     renderRubric();
     $('#outline .post.campos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Paso 3: mientras lo lees en español, se traduce y se estima la nota (si hay huecos
+    // "[falta: …]", se para y lo dice: no se traduce lo incompleto).
+    translateCampos();
   } catch (err) {
     idle(btn);
     if (st) st.textContent = 'No se pudo generar: ' + humanError(err);
@@ -286,6 +289,7 @@ export async function translateCampos(all = false) {
     idle(btn);
     renderCampos();
     renderRubric();
+    estimarSolo(); // Paso 3: traducido, la nota se estima sola
   } catch (err) {
     idle(btn);
     if (st) st.textContent = 'No se pudo traducir: ' + humanError(err);

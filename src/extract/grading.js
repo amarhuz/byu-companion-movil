@@ -4,7 +4,7 @@ import { parseJson } from '../core/prompts.js';
 import { getExtract, listExtracts, updateExtract } from '../core/library.js';
 import { ask, stream } from '../core/messaging.js';
 import { getSettings, heavyProvider } from '../core/settings.js';
-import { deliveryFresh, partsForGrading, partsForFix, applyFixed, renderCampos } from './campos.js';
+import { deliveryFresh, partsForGrading, partsForFix, applyFixed, renderCampos, translateCampos } from './campos.js';
 import { planMaterials } from './responder.js';
 import { lessonMaterials } from '../core/preparar.js';
 import { $, OUTLINE_KINDS, S, busy, escapeHtml, flash, idle, inline, note, openDone, render, slug } from './shared.js';
@@ -256,8 +256,8 @@ export async function fix(answers = '') {
         st.hidden = true;
         renderCampos();
         renderRubric();
-        note('Corregido en español. Revísalo, pulsa Traducir, genera el entregable y vuelve a calificar.');
-        $('#outline .post.campos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // Corregido en español: se traduce y se vuelve a estimar solo (Paso 3).
+        translateCampos();
       },
       onError: (e) => { st.textContent = 'No se pudo corregir: ' + humanError(e); idle($('#fix-go') || $('#fix-send')); for (const b of document.querySelectorAll('#fix-go, #fix-send')) b.disabled = false; }
     }
@@ -265,6 +265,17 @@ export async function fix(answers = '') {
 }
 
 // ---------- Calificar: como lo haria el grader, criterio por criterio ----------
+
+// Paso 3 (30-11, pendiente desde el 02-10): tras escribir, corregir o traducir, la nota se estima
+// sola: antes eran dos botones más ("Traducir", "Estimar la nota") y dos esperas. Solo si hay
+// rúbrica, el entregable está al día y no se está estimando ya.
+export async function estimarSolo() {
+  if (!(S.data.rubric || []).length || !OUTLINE_KINDS.has(S.data.kind) || !deliveryFresh()) return;
+  await renderRubric();
+  const b = $('#grade-go');
+  if (!b || b.disabled || b.classList.contains('busy')) return;
+  grade();
+}
 
 export async function grade() {
   // Solo se califica lo actual: si cambio el espanol o el archivo, primero hay que traducir.

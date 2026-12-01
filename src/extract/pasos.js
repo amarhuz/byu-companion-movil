@@ -234,6 +234,9 @@ function accion(juego) {
     // el botón de la pantalla (traducir).
     if (deliveryFresh()) {
       if (!(S.data.rubric || []).length) return { main: { texto: 'Entregar', fn: () => irPaso(4) } };
+      // Estimándose sola (Paso 3): se ve que está en ello; tocar lleva a la Nota.
+      const gg = $('#grade-go');
+      if (gg?.classList.contains('busy')) return { main: { texto: gg.textContent.trim() || 'Estimando…', fn: () => irPaso(4) } };
       const estimar = !S.data.grading || notaVieja();
       return { main: { texto: estimar ? (S.data.grading ? 'Estimar de nuevo' : 'Estimar la nota') : 'Ver la nota', fn: () => { irPaso(4); const g = $('#grade-go'); if (estimar && g && !g.disabled) g.click(); } } };
     }
