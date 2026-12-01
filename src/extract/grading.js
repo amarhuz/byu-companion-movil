@@ -11,6 +11,7 @@ import { $, OUTLINE_KINDS, S, busy, escapeHtml, flash, idle, inline, note, openD
 import { currentMarkdown, translateAll } from './translate.js';
 import { icon } from '../ui/icons.js';
 import { renderEntrega } from './entrega.js';
+import { paraClaudeCode } from './encargo.js';
 
 // ---------- Rúbrica como lista de comprobación ----------
 
@@ -25,7 +26,8 @@ export async function renderRubric() {
 async function pintarRubrica() {
   const box = $('#rubric');
   const rub = S.data.rubric || [];
-  if (!rub.length) { box.hidden = true; return; }
+  // Presentación o Excel: la rúbrica va en el encargo y Claude Code se califica con ella (30-11).
+  if (!rub.length || paraClaudeCode(S.data)) { box.hidden = true; return; }
   box.hidden = false;
   await ensureRubricEs();
   const g = S.data.grading || null;
@@ -270,6 +272,7 @@ export async function fix(answers = '') {
 // sola: antes eran dos botones más ("Traducir", "Estimar la nota") y dos esperas. Solo si hay
 // rúbrica, el entregable está al día y no se está estimando ya.
 export async function estimarSolo() {
+  if (paraClaudeCode(S.data)) return;
   if (!(S.data.rubric || []).length || !OUTLINE_KINDS.has(S.data.kind) || !deliveryFresh()) return;
   await renderRubric();
   const b = $('#grade-go');

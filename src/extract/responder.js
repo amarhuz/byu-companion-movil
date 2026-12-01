@@ -22,6 +22,7 @@ import { renderSteps } from './task.js';
 import { $, S, busy, confirmInline, escapeHtml, hint, idle, inline, markHint, mdToHtml, note } from './shared.js';
 import { icon } from '../ui/icons.js';
 import { flushJuego, juegoHtml, juegoResumen, wireJuego } from './juego.js';
+import { paraClaudeCode, pintarEncargo, prepararEncargo } from './encargo.js';
 
 // ---------- Preguntas ----------
 
@@ -130,6 +131,7 @@ function paintJuego() {
   wire();
   wireJuego();
   wireCampos();
+  pintarEncargo(); // presentación o Excel: el encargo para Claude Code en vez del entregable
   renderSteps();
 }
 
@@ -166,6 +168,7 @@ function paint() {
   box.innerHTML = `<h2>Responder ${menu}</h2>${hint('responder', 'Contesta con ideas, en el orden que quieras; el entregable se escribe con todo junto.')}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${answered}/${q.lista.length} respuestas</span></summary>${previo}${rows}${hecho ? `<p class="btns">${attach}</p>` : ''}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen" ${canGen ? '' : 'disabled'}>${hecho ? 'Generar de nuevo' : 'Generar entregable'}</button><span class="hint" id="q-st">${answered}/${q.lista.length} contestadas</span>${hecho ? '' : attach}</p>${S.data.campos ? camposHtml() : ''}`;
   wire();
   wireCampos();
+  pintarEncargo();
   renderSteps();
 }
 
@@ -199,6 +202,7 @@ function wire() {
   });
   $('#q-gen')?.addEventListener('click', async () => {
     markHint(juego ? 'juego' : 'responder');
+    if (paraClaudeCode(S.data)) { await prepararEncargo(); renderSteps(); return; } // presentación o Excel
     if (S.data.campos?.es && !(await confirmInline($('#q-gen'), juego ? '¿Escribir de nuevo? Lo editado en los campos se pierde.' : '¿Generar de nuevo? Lo editado en los campos se pierde.'))) return;
     await flushAnswers({ escribir: true });
     // La revision va dentro de Generar: si al modelo le falta algo, devuelve preguntas en

@@ -6,6 +6,7 @@
 
 import { deliversWord, downloadDoc, enFresh } from './campos.js';
 import { downloadXlsx } from './archivo.js';
+import { paraClaudeCode } from './encargo.js';
 import { $, OUTLINE_KINDS, S, escapeHtml, markHint, mdToHtml } from './shared.js';
 import { icon } from '../ui/icons.js';
 
@@ -14,6 +15,13 @@ const fecha = (ms) => new Date(ms).toLocaleString('es', { day: 'numeric', month:
 export function renderEntrega() {
   const box = $('#entrega');
   if (!box) return;
+  // Presentación o Excel hechos con Claude Code: aquí solo queda subirlos.
+  if (paraClaudeCode(S.data)) {
+    if (!S.data.encargo) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<h2>Entregar</h2><p class="hint">Cuando Claude Code te dé el archivo, súbelo en Canvas.</p><p class="btns"><a class="btn primary" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Subir en Canvas ${icon('external')}</a></p>`;
+    return;
+  }
   const a = S.data?.archivo;
   const c = S.data?.campos;
   const listo = OUTLINE_KINDS.has(S.data?.kind) && !S.data.tramite && (a || (c?.es && enFresh()));

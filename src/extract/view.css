@@ -723,3 +723,7 @@ html.movil .materials .drop[data-drop] { display: none; }
 html.movil body.lector #brief .orig:has(#read-slot) { display: none; }
 .materials .row .preparando { color: var(--soft); background: none; }
 .materials .row .preparando.mal { color: var(--warn); white-space: normal; }
+
+/* El encargo para Claude Code (encargo.js): presentación o Excel. */
+.post.encargo .enc-files { margin: 6px 0 4px; padding-left: 20px; font-size: var(--fs-2); color: var(--soft-2); }
+.post.encargo .encargo-txt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; margin: 8px 0 0; padding: 12px 14px; font-size: var(--fs-1); line-height: 1.5; background: var(--panel); border-radius: var(--r-2); }

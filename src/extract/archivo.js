@@ -19,6 +19,7 @@ import { applyDictated, buildXlsx, cellsInSteps, dictatedInSteps, missingBySheet
 import { ensureStudentName, shortName, templateBytes } from './campos.js';
 import { estimarSolo, renderRubric } from './grading.js';
 import { renderEntrega } from './entrega.js';
+import { paraClaudeCode, pintarEncargo, prepararEncargo } from './encargo.js';
 import { renderSteps } from './task.js';
 import { $, S, busy, confirmInline, escapeHtml, hint, idle, inline, markHint, note } from './shared.js';
 import { icon } from '../ui/icons.js';
@@ -68,6 +69,7 @@ function paint() {
   const menu = `<details class="menu card-menu"><summary class="icon-btn" aria-label="Más">${icon('more')}</summary><div class="sheet"><button id="q-redo">Rehacer las preguntas</button><button id="q-reset">Borrar respuestas y archivo</button></div></details>`;
   box.innerHTML = `<h2>Responder ${menu}</h2>${nota}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${q.lista.length ? q.lista.length + ' decisiones' : 'nada que decidir'}</span></summary>${none}${rows}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen">${tpl ? (folded ? 'Rellenar de nuevo' : 'Rellenar la plantilla') : folded ? 'Crear el archivo de nuevo' : 'Crear el archivo'}</button><span class="hint" id="q-st"></span></p>${archivoHtml()}`;
   wire();
+  pintarEncargo();
   renderSteps();
   renderEntrega();
 }
@@ -83,7 +85,9 @@ function wire() {
     renderArchivo(true);
     renderRubric();
   });
-  $('#q-gen')?.addEventListener('click', crearArchivo);
+  // Un Excel se hace con un encargo para Claude Code (30-11, Daniel: los armados aquí casi nunca salían
+  // bien). Crear el archivo aquí sigue en el código, sin botón.
+  $('#q-gen')?.addEventListener('click', async () => { if (paraClaudeCode(S.data)) { await prepararEncargo(); renderSteps(); } else crearArchivo(); });
   for (const b of box.querySelectorAll('[data-sug]')) b.addEventListener('click', () => { const ta = $(`[data-answer="${b.dataset.sug}"]`); const p = S.data.preguntas.lista.find((x) => x.id === b.dataset.sug); if (ta && p) { ta.value = p.sugerencia; autosize(ta); flush(); } });
   for (const ta of box.querySelectorAll('[data-answer]')) { autosize(ta); ta.addEventListener('input', () => { autosize(ta); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 400); }); }
   import('./responder.js').then(({ dictate }) => { for (const b of box.querySelectorAll('[data-mic]')) b.addEventListener('click', () => dictate(b.dataset.mic, b)); });

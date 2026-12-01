@@ -8,6 +8,7 @@
 
 import { sameUrl } from '../core/library.js';
 import { deliveryFresh } from './campos.js';
+import { paraClaudeCode } from './encargo.js';
 import { $, OUTLINE_KINDS, S } from './shared.js';
 
 let paso = 0;           // 0: sin pasos (computadora, o tarea entregada o cerrada)
@@ -43,7 +44,7 @@ export async function montarPasosSiToca() {
 
 // El paso con que se abre: donde se quedó o, si no, por lo que ya está hecho.
 function inicial() {
-  const hay = !!(S.data.campos?.es || S.data.archivo); // tras "Empezar de cero" ya no hay entregable
+  const hay = !!(S.data.campos?.es || S.data.archivo || S.data.encargo); // tras "Empezar de cero" ya no hay entregable
   const visto = +leer('paso');
   if (visto >= 1 && visto <= 4 && (visto < 3 || hay)) return visto;
   if (S.data.grading && hay) return 4;
@@ -140,7 +141,7 @@ function pintar() {
 // o falta tocar una tarjeta, se queda en Responder mostrando eso.
 function llego() {
   if (!esperando || paso !== 2) return;
-  const nuevo = (S.data.campos?.esAt || 0) > esperando || (S.data.archivo?.at || 0) > esperando;
+  const nuevo = (S.data.campos?.esAt || 0) > esperando || (S.data.archivo?.at || 0) > esperando || (S.data.encargo?.at || 0) > esperando;
   if (nuevo && $('#outline > .post')) { esperando = 0; ocupado = false; paso = 3; apuntar('paso', 3); window.scrollTo(0, 0); return; }
   if ($('#q-gen')?.disabled) { ocupado = true; return; } // escribiendo
   if (!ocupado) return; // aún no empezó (pide confirmación, guarda lo elegido)
@@ -195,7 +196,7 @@ function crecer() {
 function vacio() {
   const el = $('#pasos-vacio');
   if (!el) return;
-  const t = paso === 3 && !$('#outline > .post') ? 'Aquí aparece tu entregable cuando escribas la tarea en Responder.'
+  const t = paso === 3 && !$('#outline > .post') ? (paraClaudeCode(S.data) ? 'Aquí aparece el encargo para Claude Code cuando lo prepares en Responder.' : 'Aquí aparece tu entregable cuando escribas la tarea en Responder.')
     : paso === 4 && $('#rubric').hidden && $('#entrega').hidden ? 'Cuando el entregable esté en inglés, aquí lo descargas y lo subes.' : '';
   if (el.textContent !== t) el.textContent = t;
   if (el.hidden !== !t) el.hidden = !t;
@@ -212,6 +213,7 @@ const volver = () => ({ texto: 'Volver a Tareas', fn: () => $('.bar .back')?.cli
 
 function accion(juego) {
   if (paso === 1) {
+    if (S.data.encargo && paraClaudeCode(S.data)) return { main: { texto: 'Ir al encargo', fn: () => irPaso(3) } };
     if (S.data.campos?.es || S.data.archivo) return { main: { texto: 'Ir al entregable', fn: () => irPaso(3) } };
     return { main: { texto: empezo() ? 'Seguir respondiendo' : 'Empezar a responder', fn: () => irPaso(2) } };
   }
@@ -228,6 +230,12 @@ function accion(juego) {
     return { main: espejo(gen), sec: atras };
   }
   if (paso === 3) {
+    // Presentación o Excel: copiar el encargo para Claude Code; copiado, a Entregar.
+    if (paraClaudeCode(S.data)) {
+      const c = $('#enc-copy');
+      if (!c) return { main: { texto: 'Ir a Responder', fn: () => irPaso(2) } };
+      return c.classList.contains('primary') ? { main: espejo(c) } : { main: { texto: 'Entregar', fn: () => irPaso(4) }, sec: { texto: 'Copiar', fn: () => c.click() } };
+    }
     const post = $('#outline > .post');
     if (!post) return { main: { texto: 'Ir a Responder', fn: () => irPaso(2) } };
     // Listo en inglés: lo siguiente es la nota y, tras ella, Entregar (descargar y subir). Si no,
