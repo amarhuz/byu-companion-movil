@@ -9,7 +9,7 @@ import { renderFeedback, renderRubric, wire } from './grading.js';
 import { renderMaterials } from './materials.js';
 import { renderQuizBrief, renderMock } from './quiz.js';
 import { ensureTranscript, renderReadMark, renderReadingBrief, renderReadingLinks } from './reading.js';
-import { $, OUTLINE_KINDS, S, TASK_KINDS, confirmInline, fail, note, prep, render } from './shared.js';
+import { $, OUTLINE_KINDS, S, TASK_KINDS, confirmInline, fail, note, prep, render, tituloEnPantalla } from './shared.js';
 import { closedNow, loadTodoStatus, paintDue, renderBrief, renderSteps, renderTramite, renderOpcional } from './task.js';
 import { renderMessage } from './message.js';
 import { montarPasosSiToca } from './pasos.js';
@@ -147,6 +147,7 @@ async function init() {
     // Anuncio de la instructora: se transcriben sus videos y se dice si vale la pena verlos.
     // El anuncio entero, plegado y en español (30-11): Destacados ya dice lo que importa.
     plegarTexto('Anuncio completo');
+    tituloEnPantalla(S.data.title).catch(() => {}); // y su título, en español (02-12)
     await ensureVideoTranscripts();
     renderAnnouncementBrief();
     return;

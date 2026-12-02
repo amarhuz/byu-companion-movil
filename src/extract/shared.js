@@ -253,3 +253,15 @@ export function idle(btn) {
   btn.classList.remove('busy');
   if (btn.dataset.idle) { btn.textContent = btn.dataset.idle; delete btn.dataset.idle; }
 }
+
+// El título de un anuncio o un mensaje, en español (02-12, Daniel): arriba en la barra y, en el
+// teléfono (donde la barra lo corta), entero al principio de la página. El original queda en el texto.
+export async function tituloEnPantalla(en) {
+  const { tituloEs, traducirTitulos } = await import('../core/titulos.js');
+  let es = await tituloEs(en);
+  if (!es) { await traducirTitulos([en]).catch(() => 0); es = await tituloEs(en); }
+  const t = es || en;
+  if (es) { $('#doc-title').textContent = es; document.title = es; }
+  const h = $('#titulo-largo');
+  if (h && t) { h.textContent = t; h.hidden = false; }
+}

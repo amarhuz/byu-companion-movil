@@ -63,6 +63,7 @@
 
 /* Avisos sin ver: el número en la pestaña */
 .insignia { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; margin-left: 4px; }
+.insignia[hidden] { display: none; } /* sin avisos, nada: el display de arriba le ganaba a hidden y salía un "0" rojo (02-12) */
 
 /* Nota del curso, arriba de Avisos */
 .grades { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 0; }

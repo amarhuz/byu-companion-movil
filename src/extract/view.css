@@ -727,3 +727,8 @@ html.movil body.lector #brief .orig:has(#read-slot) { display: none; }
 /* El encargo para Claude Code (encargo.js): presentación o Excel. */
 .post.encargo .enc-files { margin: 6px 0 4px; padding-left: 20px; font-size: var(--fs-2); color: var(--soft-2); }
 .post.encargo .encargo-txt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; margin: 8px 0 0; padding: 12px 14px; font-size: var(--fs-1); line-height: 1.5; background: var(--panel); border-radius: var(--r-2); }
+
+/* El título entero de un anuncio o un mensaje, en español (shared.js: tituloEnPantalla). En la
+   computadora ya cabe en la barra; en el teléfono la barra lo corta. */
+.titulo-largo { display: none; }
+html.movil .titulo-largo:not([hidden]) { display: block; margin: 16px 20px 0; font-size: 1.412rem; line-height: 1.22; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }

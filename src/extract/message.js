@@ -3,7 +3,7 @@ import { humanError } from '../core/errores.js';
 import { getConversation } from '../core/canvas-api.js';
 import { getExtract, listExtracts, sameUrl, saveExtract } from '../core/library.js';
 import { getSettings, heavyProvider } from '../core/settings.js';
-import { $, S, escapeHtml, note } from './shared.js';
+import { $, S, escapeHtml, note, tituloEnPantalla } from './shared.js';
 import { autosize, dictate } from './responder.js';
 import { icon } from '../ui/icons.js';
 
@@ -20,6 +20,7 @@ export async function renderMessage(id) {
   const conv = await getConversation(origin, id);
   document.title = conv.subject;
   $('#doc-title').textContent = conv.subject;
+  tituloEnPantalla(conv.subject).catch(() => {}); // en español, y entero en el teléfono (02-12)
   $('#doc-link').textContent = conv.course || '';
   $('#doc-link').href = conv.url;
   // Queda en la Memoria como cualquier otra pagina (buscable, por curso).

@@ -18,6 +18,7 @@ import { probarModelo } from '../core/modelos.js';
 import { ask } from '../core/messaging.js';
 import { markDone } from '../core/canvas-write.js';
 import { limpiarRestos } from '../core/limpieza.js';
+import { titulosEs, traducirTitulos } from '../core/titulos.js';
 import { icon } from '../ui/icons.js';
 
 const $ = (s) => document.querySelector(s);
@@ -287,6 +288,7 @@ async function render() {
   const t = $('#titulo'); if (t) t.textContent = titulo;
   document.title = globalThis.BYU_MOVIL ? titulo : 'Qué toca';
   pintarInsignia();
+  if (tab === 'avisos') titulos = await titulosEs().catch(() => ({}));
   return tab === 'avisos' ? renderAvisos() : renderTareas();
 }
 
@@ -510,7 +512,16 @@ function renderAvisos() {
   }
   $('#out').innerHTML = out.join('');
   wire();
+  // Los títulos de anuncios y mensajes, en español (02-12): los que falten se traducen una vez y la
+  // lista se repinta con ellos.
+  const sinEs = list.filter((a) => !a.grade).map((a) => (a.msg ? a.subject : a.title)).filter((t) => t && !titulos[t.trim()]);
+  if (sinEs.length) traducirTitulos(sinEs).then((n) => { if (n) soonRender(); }).catch(() => {});
 }
+
+// Títulos de anuncios y mensajes en español (core/titulos.js); el original, al pasar el ratón.
+let titulos = {};
+const enEs = (t) => titulos[String(t || '').trim()] || t;
+const tituloHtml = (t) => `<span class="t"${enEs(t) !== t ? ` title="${esc(t)}"` : ''}>${esc(enEs(t))}</span>`;
 
 // Cuántos avisos sin ver: el número de la pestaña Avisos.
 function pintarInsignia() {
@@ -534,13 +545,13 @@ function gradeRow(g) {
 // Un mensaje de la bandeja: asunto, de quién, y abre la vista del mensaje en la extensión.
 function msgRow(m) {
   const vis = !!readMarks[m.key];
-  return `<a class="fila${vis ? ' done' : ''}" href="#" data-msg="${esc(m.id)}" data-marca="${esc(m.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-mensaje">${icon('mail')}</span><span class="cuerpo"><span class="t">${esc(m.subject)}</span><span class="m">${esc(['Mensaje', m.from].filter(Boolean).join(' · '))}${fechaMovil(m.at)}</span></span><span class="lado">${fechaAncha(m.at)}</span>${CHEV}</a>`;
+  return `<a class="fila${vis ? ' done' : ''}" href="#" data-msg="${esc(m.id)}" data-marca="${esc(m.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-mensaje">${icon('mail')}</span><span class="cuerpo">${tituloHtml(m.subject)}<span class="m">${esc(['Mensaje', m.from].filter(Boolean).join(' · '))}${fechaMovil(m.at)}</span></span><span class="lado">${fechaAncha(m.at)}</span>${CHEV}</a>`;
 }
 
 function annRow(a) {
   const seen = !!readMarks[a.url];
   const extra = [a.videos ? `${a.videos} video${a.videos > 1 ? 's' : ''}` : '', a.chars ? '' : 'solo video'].filter(Boolean);
-  return `<a class="fila${seen ? ' done' : ''}" href="#" data-open="${esc(a.url)}" data-marca="${esc(a.url)}" data-tipo="aviso" data-hecha="${seen ? 1 : 0}"><span class="k k-anuncio">${icon('anuncio')}</span><span class="cuerpo"><span class="t">${esc(a.title)}</span><span class="m">${esc(['Anuncio', ...extra].join(' · '))}${fechaMovil(a.posted)}</span></span><span class="lado">${fechaAncha(a.posted)}</span>${CHEV}</a>`;
+  return `<a class="fila${seen ? ' done' : ''}" href="#" data-open="${esc(a.url)}" data-marca="${esc(a.url)}" data-tipo="aviso" data-hecha="${seen ? 1 : 0}"><span class="k k-anuncio">${icon('anuncio')}</span><span class="cuerpo">${tituloHtml(a.title)}<span class="m">${esc(['Anuncio', ...extra].join(' · '))}${fechaMovil(a.posted)}</span></span><span class="lado">${fechaAncha(a.posted)}</span>${CHEV}</a>`;
 }
 
 // Lo hecho no "vencio": se dice que esta entregada, calificada o revisada. El rojo se queda
