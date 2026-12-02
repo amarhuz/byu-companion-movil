@@ -19,7 +19,7 @@ export function renderEntrega() {
   if (paraClaudeCode(S.data)) {
     if (!S.data.encargo) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    box.innerHTML = `<h2>Entregar</h2><p class="hint">Cuando Claude Code te dé el archivo, súbelo en Canvas.</p><p class="btns"><a class="btn primary" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Subir en Canvas ${icon('external')}</a></p>`;
+    box.innerHTML = `<h2>Entregar</h2><p class="hint">Claude Code lo revisa con la rúbrica y te dice la nota de cada criterio antes de dártelo. Con el archivo ya revisado, súbelo aquí.</p><p class="btns"><a class="btn primary" href="${escapeHtml(S.data.url)}" target="_blank" rel="noreferrer">Subir en Canvas ${icon('external')}</a></p>`;
     return;
   }
   const a = S.data?.archivo;
