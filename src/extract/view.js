@@ -6,7 +6,7 @@ import { ensureVideoTranscripts, renderAnnouncementBrief } from './announcement.
 import { renderResponder } from './responder.js';
 import { readAgenda, renderGatheringBrief } from './gathering.js';
 import { renderFeedback, renderRubric, wire } from './grading.js';
-import { renderMaterials } from './materials.js';
+import { abreDentro, abrirDentro, renderMaterials } from './materials.js';
 import { renderQuizBrief, renderMock } from './quiz.js';
 import { ensureTranscript, renderReadMark, renderReadingBrief, renderReadingLinks } from './reading.js';
 import { $, OUTLINE_KINDS, S, TASK_KINDS, confirmInline, fail, note, prep, render, tituloEnPantalla } from './shared.js';
@@ -109,6 +109,16 @@ async function init() {
       if (!real) return;
       real.desde = x; real.click(); delete real.desde;
     });
+  });
+  // Los enlaces del texto (enunciado, Destacados, versión corta, guía, lo que dijo el grader) que van a
+  // una página del curso o a una lección se abren aquí (02-12; materials.js: abrirDentro).
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('#out a[href], #brief a[href], #short a[href], #lead a[href], #feedback a[href]');
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || !abreDentro(a.href)) return;
+    e.preventDefault();
+    if (a.classList.contains('busy')) return;
+    a.classList.add('busy');
+    abrirDentro(a.href, a.textContent.trim()).catch((err) => note('No se pudo abrir: ' + (err?.message || err))).finally(() => a.classList.remove('busy'));
   });
   // El enlace a la página original, en el menú (salía en la ficha de datos del texto, quitada el 30-11).
   // En una lectura, la lección de verdad (la del Resource Center) si la hay; en un devocional, también el discurso.
