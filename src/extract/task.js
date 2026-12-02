@@ -106,6 +106,8 @@ export async function loadTodoStatus() {
 // La linea de entrega, repintada sola cuando llega el estado de Canvas (sin rehacer el
 // briefing, que puede estar en marcha).
 export function paintDue() {
+  // En una lectura o un devocional, no (02-12, Daniel): la fecha ya se ve en Tareas al abrirla.
+  if (['Lectura', 'Devocional'].includes(S.data?.kind)) return;
   const line = dueLine();
   const cur = document.querySelector('#brief .due');
   if (cur) { cur.outerHTML = line; return; }

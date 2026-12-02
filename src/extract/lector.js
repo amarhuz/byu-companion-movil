@@ -62,10 +62,14 @@ function finDeLectura() {
     fin.title = b.title || '';
   };
   fin?.addEventListener('click', () => S.readBtn?.click());
+  // También en el menú •••, para marcarla sin bajar hasta el final (02-12, Daniel).
+  const menuB = $('#menu-leida');
+  menuB?.addEventListener('click', () => { S.readBtn?.click(); const m = $('#menu'); if (m) m.open = false; });
+  const copiarMenu = () => { const b = S.readBtn; if (!b || !menuB) return; menuB.textContent = b.textContent; menuB.hidden = false; };
   const conectar = (n = 0) => {
     if (!S.readBtn) { if (n < 50) setTimeout(() => conectar(n + 1), 200); return; }
-    new MutationObserver(copiar).observe(S.readBtn, { childList: true, characterData: true, subtree: true, attributes: true });
-    copiar();
+    new MutationObserver(() => { copiar(); copiarMenu(); }).observe(S.readBtn, { childList: true, characterData: true, subtree: true, attributes: true });
+    copiar(); copiarMenu();
   };
   conectar();
 }

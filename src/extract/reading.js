@@ -3,7 +3,8 @@ import { markDone } from '../core/canvas-write.js';
 import { humanError } from '../core/errores.js';
 import { listExtracts, updateExtract } from '../core/library.js';
 import { isInstructionsTitle } from '../core/materiales.js';
-import { MATERIALS_V, cleanSpeaker, cleanTalkTitle, finishShort, prepararTranscripcion, readingBriefRequest, readingMaterials, readingShortRequest, repairShort } from '../core/preparar.js';
+import { MATERIALS_V, cleanTalkTitle, finishShort, prepararTranscripcion, readingBriefRequest, readingMaterials, readingShortRequest, repairShort } from '../core/preparar.js';
+import { tituloEs, traducirTitulos } from '../core/titulos.js';
 import { stream } from '../core/messaging.js';
 import { getSettings } from '../core/settings.js';
 import { renderMaterials } from './materials.js';
@@ -27,14 +28,17 @@ export async function renderReadingBrief(force = false) {
   const box = $('#brief');
   box.hidden = false;
   const tr = S.data.transcript;
-  const talk = tr ? `<p class="talk">Devocional: <strong>“${escapeHtml(cleanTalkTitle(tr.title))}”</strong>${tr.speaker ? ' — ' + escapeHtml(cleanSpeaker(tr.speaker)) : ''}</p>` : '';
-  const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>${talk}`;
+  // Un devocional (02-12, Daniel): sin la línea aparte con título y orador ni la fecha; arriba, una
+  // fila más con el mismo formato, "Devocional", con su título en español; sin "Para qué te sirve".
+  const head = `<h2>Destacados <button class="act" id="brief-redo">Rehacer</button></h2>`;
+  const titulo = tr ? (await tituloDevocional(tr)) || cleanTalkTitle(tr.title) : '';
   // El boton de "leida" vive aqui, a la vista, y no arriba en la barra donde se olvida. El original
   // y el discurso, en el menú ••• (30-11): aquí eran dos botones más que casi nunca se usan.
   const foot = '<p class="orig split"><span id="read-slot"></span></p>';
   if (S.data.briefing && S.data.briefingKind !== 'reading') force = true; // hecho con otro molde
   if (S.data.briefing && !force) {
     const b = readingBriefParse(S.data.briefing);
+    if (tr) { b.devocional = titulo; b.sirve = ''; }
     box.innerHTML = head + readingBriefHtml(b) + foot;
     $('#brief-redo').addEventListener('click', () => renderReadingBrief(true));
     mountReadMark();
@@ -60,6 +64,18 @@ export async function renderReadingBrief(force = false) {
       onError: (e) => { box.querySelector('.wait').textContent = 'No se pudo resumir: ' + humanError(e); }
     }
   );
+}
+
+// El título del discurso en español: el que ya trae la versión corta («…»), el guardado o, si no,
+// traducido una vez (core/titulos.js) y vuelve a pintar Destacados.
+async function tituloDevocional(tr) {
+  const en = cleanTalkTitle(tr.title);
+  const deCorta = /«([^»\n]{3,120})»/.exec(String(S.data.short || '').slice(0, 600))?.[1];
+  if (deCorta) return deCorta.trim();
+  const ya = await tituloEs(en).catch(() => '');
+  if (ya) return ya;
+  traducirTitulos([en]).then((n) => { if (n && S.data.briefing) renderReadingBrief(); }).catch(() => {});
+  return '';
 }
 
 // ---------- La version corta: lo que se lee en vez de la leccion ----------
@@ -151,7 +167,7 @@ export function readingBriefHtml(out) {
   if (out.tipo === 'preparación') {
     return `<dl><dt>Preparación</dt><dd><p>${inline(out.idea.trim())}</p>${out.claves.length ? `<ul>${out.claves.slice(0, 4).map((c) => `<li>${inline(c)}</li>`).join('')}</ul>` : ''}</dd></dl>`;
   }
-  return `<dl>${out.idea ? `<dt>Idea principal</dt><dd><p>${inline(out.idea.trim())}</p></dd>` : ''}${out.claves.length ? `<dt>Puntos clave</dt><dd><ul>${out.claves.map((c) => `<li>${inline(c)}</li>`).join('')}</ul></dd>` : ''}${out.sirve ? `<dt>Para qué te sirve</dt><dd><p>${inline(out.sirve.trim())}</p></dd>` : ''}</dl>`;
+  return `<dl>${out.devocional ? `<dt>Devocional</dt><dd><p>«${escapeHtml(out.devocional)}»</p></dd>` : ''}${out.idea ? `<dt>Idea principal</dt><dd><p>${inline(out.idea.trim())}</p></dd>` : ''}${out.claves.length ? `<dt>Puntos clave</dt><dd><ul>${out.claves.map((c) => `<li>${inline(c)}</li>`).join('')}</ul></dd>` : ''}${out.sirve ? `<dt>Para qué te sirve</dt><dd><p>${inline(out.sirve.trim())}</p></dd>` : ''}</dl>`;
 }
 
 export async function renderReadingLinks(force = false) {

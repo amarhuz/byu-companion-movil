@@ -609,7 +609,29 @@ export function fixImageUrls(short, data) {
   });
 }
 
+// Devocional (02-12, Daniel: "el encabezado no se ve clarito"): el modelo copia los títulos de las
+// secciones del original, "## Devocional W06" (vacía) y "## Transcripción: «Título» — Orador, cargo".
+// Queda "## Título" y, debajo, el orador en cursiva. Sin modelo; también para lo ya generado.
+export function cabeceraCorta(short, data) {
+  if (!data?.transcript) return short;
+  const lines = String(short || '').split('\n');
+  const sig = (i) => { let k = i + 1; while (k < lines.length && !lines[k].trim()) k++; return lines[k] || ''; };
+  const i0 = lines.findIndex((l) => l.trim());
+  if (i0 >= 0 && /^##\s*Devocional\b/i.test(lines[i0]) && /^##\s/.test(sig(i0))) { lines.splice(i0, 1); while (lines[i0] !== undefined && !lines[i0].trim()) lines.splice(i0, 1); }
+  const j = lines.findIndex((l) => /^##\s*Transcripci[óo]n\b/i.test(l));
+  if (j >= 0 && j < 6) {
+    const m = /^##\s*Transcripci[óo]n\s*:?\s*[«“"]?\s*(.+?)\s*[»”"]?\s*(?:[—–-]\s+(.+))?$/i.exec(lines[j].trim());
+    const quien = m?.[2]?.trim();
+    if (m) lines.splice(j, 1, `## ${m[1].trim()}`, ...(quien ? ['', `*${quien.charAt(0).toUpperCase() + quien.slice(1)}*`] : []));
+  }
+  return lines.join('\n');
+}
+
 export function repairShort(short, data) {
+  return cabeceraCorta(repararImagenes(short, data), data);
+}
+
+function repararImagenes(short, data) {
   short = fixImageUrls(short, data);
   const blocks = (md) => {
     const out = [[]];
