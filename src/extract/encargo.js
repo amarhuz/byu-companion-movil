@@ -133,6 +133,9 @@ export async function prepararEncargo() {
     S.data.encargo = { at: Date.now(), texto, archivos };
     await updateExtract(S.data.id, { encargo: S.data.encargo });
     if (btn) idle(btn);
+    // Preparado: las preguntas se pliegan en una línea (se abren para cambiar algo; 02-12).
+    const fold = $('#outline .qfold');
+    if (fold) fold.open = false;
     pintarEncargo();
     $('#outline .post.encargo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {

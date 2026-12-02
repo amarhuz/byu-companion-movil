@@ -124,7 +124,9 @@ function paintJuego() {
   const q = S.data.preguntas;
   const r = S.data.respuestas || {};
   const hecho = !!S.data.campos?.es;
-  const folded = hecho && !extraPendiente(q, r);
+  // Con el entregable escrito (o el encargo para Claude Code preparado, 02-12), las preguntas se
+  // pliegan en una línea; se abren para cambiar algo.
+  const folded = (hecho || !!S.data.encargo) && !extraPendiente(q, r);
   const extras = q.lista.map((p, k) => (p.extra ? extraHtml(p, k, q.lista, r) : '')).join('');
   const previo = r._previo ? `<details class="qprev"><summary>Lo que ya dijiste antes (se usa igual)</summary><p>${escapeHtml(r._previo).replace(/\n/g, '<br>')}</p></details>` : '';
   box.innerHTML = `<h2>Responder ${menuHtml(true)}</h2>${hint('juego', 'Toca lo que es verdad para ti. Lo que ya viene marcado vale la nota completa: si no tienes cabeza, escribe la tarea de una.')}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${juegoResumen()}</span></summary>${previo}${juegoHtml()}${extras}${hecho ? `<p class="btns">${attachHtml()}</p>` : ''}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen">${hecho ? 'Escribir de nuevo' : 'Escribir la tarea'}</button><span class="hint" id="q-st"></span>${hecho ? '' : attachHtml()}</p>${S.data.campos ? camposHtml() : ''}`;
@@ -160,7 +162,9 @@ function paint() {
   // Con entregable generado, las preguntas se pliegan (una linea con el recuento); lo
   // secundario (rehacer, empezar de cero) va en el menu de la tarjeta.
   const hecho = !!S.data.campos?.es;
-  const folded = hecho && !extraPendiente(q, r);
+  // Con el entregable escrito (o el encargo para Claude Code preparado, 02-12), las preguntas se
+  // pliegan en una línea; se abren para cambiar algo.
+  const folded = (hecho || !!S.data.encargo) && !extraPendiente(q, r);
   const menu = menuHtml(false);
   const adj = (S.data.materials || []).filter((m) => m.kind === 'adjunto');
   const attach = attachHtml();

@@ -65,7 +65,7 @@ function paint() {
   const nota = q.nota ? `<p class="hint">${inline(q.nota)}</p>` : '';
   const tpl = !!plantillaXlsxDe(S.data);
   const none = q.lista.length ? '' : `<p class="hint">${tpl ? 'La plantilla y los pasos lo fijan todo: no hace falta nada de ti.' : 'Los pasos ya lo fijan todo: no hace falta nada de ti.'}</p>`;
-  const folded = !!S.data.archivo;
+  const folded = !!S.data.archivo || !!S.data.encargo;
   const menu = `<details class="menu card-menu"><summary class="icon-btn" aria-label="Más">${icon('more')}</summary><div class="sheet"><button id="q-redo">Rehacer las preguntas</button><button id="q-reset">Borrar respuestas y archivo</button></div></details>`;
   box.innerHTML = `<h2>Responder ${menu}</h2>${nota}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${q.lista.length ? q.lista.length + ' decisiones' : 'nada que decidir'}</span></summary>${none}${rows}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen">${tpl ? (folded ? 'Rellenar de nuevo' : 'Rellenar la plantilla') : folded ? 'Crear el archivo de nuevo' : 'Crear el archivo'}</button><span class="hint" id="q-st"></span></p>${archivoHtml()}`;
   wire();
