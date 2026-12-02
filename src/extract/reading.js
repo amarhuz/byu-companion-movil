@@ -10,6 +10,7 @@ import { getSettings } from '../core/settings.js';
 import { renderMaterials } from './materials.js';
 import { $, S, TASK_KINDS, escapeHtml, inline, materialsChangedNotice, mdToHtml, note, noteIfStale, render } from './shared.js';
 import { autolink } from './task.js';
+import { translateAll } from './translate.js';
 import { icon } from '../ui/icons.js';
 
 // ---------- Devocionales: la transcripcion del discurso es el contenido de verdad ----------
@@ -118,9 +119,20 @@ export async function markPrep() {
   if (!$('#prep-show')) {
     const p = document.createElement('p');
     p.className = 'wait';
-    p.innerHTML = 'Es una página de preparación: no enseña contenido propio; lo que manda leer está en Material. <button class="ghost" id="prep-show">Ver el texto igualmente</button>';
+    p.innerHTML = 'Es una página de preparación: no enseña contenido propio; lo que manda leer está en Material. <button class="ghost" id="prep-show">Ver el texto en español</button>';
     $('#brief').appendChild(p);
-    $('#prep-show').addEventListener('click', () => { $('#out').hidden = false; p.remove(); });
+    // En español, como las demás lecturas (02-12, Daniel: salía en inglés); Inglés, en el menú •••.
+    $('#prep-show').addEventListener('click', async () => {
+      p.remove();
+      const out = $('#out');
+      out.hidden = false;
+      for (const l of document.querySelectorAll('.lang')) l.hidden = false;
+      if (!S.esUnits) out.innerHTML = '<p class="wait">Traduciendo…</p>';
+      const ok = !!S.esUnits || await translateAll().catch(() => false);
+      S.lang = ok ? 'es' : 'en';
+      for (const x of document.querySelectorAll('[data-lang]')) x.classList.toggle('on', x.dataset.lang === S.lang);
+      render();
+    });
   }
   await paintReadMark();
 }

@@ -68,6 +68,38 @@ const hash = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 
 // ¿Este valor es el que trajo la última bajada? (el teléfono, para no volver a subir lo bajado)
 export const fromPull = (st, key, value) => st?.pulled?.[key] === hash(JSON.stringify(value ?? null));
 
+// ---------- Juntar en vez de pisar (02-12) ----------
+// La nube guardaba la última subida entera: el 02-12 la computadora, con la tarea W06 abierta y una
+// copia de antes, subió algo y borró el encargo que Daniel acababa de preparar en el teléfono. Ahora
+// cada aparato apunta, por clave, la última versión que sabe que está en la nube ("base": su fecha y
+// la huella de cada campo de primer nivel; al bajar y al subir). Antes de subir, si la nube tiene una
+// más nueva (otro aparato escribió entre medias), se juntan: de cada campo, el de aquí si cambió aquí;
+// si no, el de la nube. Sin base (lo de antes de este cambio): lo de aquí, y lo que solo tiene la nube.
+const BASE = 'nubeBase:';
+const esObjeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const huellaDe = (x) => hash(JSON.stringify(x ?? null));
+const huellas = (v) => (esObjeto(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, huellaDe(x)])) : null);
+export function juntar(local, remoto, base) {
+  if (!esObjeto(local) || !esObjeto(remoto)) return local;
+  const out = {};
+  for (const k of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
+    const aqui = base ? huellaDe(local[k]) !== (base[k] ?? huellaDe(null)) : k in local;
+    const v = aqui ? local[k] : remoto[k];
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+const enLista = (keys) => `(${keys.map((k) => `"${String(k).replace(/"/g, '')}"`).join(',')})`;
+async function remotas(c, keys, cols) {
+  const out = {};
+  for (let i = 0; i < keys.length; i += 40) {
+    const r = await fetch(`${c.url}/rest/v1/memoria?select=${cols}&key=in.${encodeURIComponent(enLista(keys.slice(i, i + 40)))}`, { headers: headers(c) });
+    if (!r.ok) throw new Error(`Supabase respondió ${r.status} al comparar la memoria.`);
+    for (const row of await r.json()) out[row.key] = row;
+  }
+  return out;
+}
+
 // Vectores para buscar por significado: con la key de la nube, en lotes; si no hay key,
 // la memoria se sube igual, sin vector.
 async function embed(c, texts) {
@@ -101,6 +133,20 @@ export async function push({ all = false } = {}) {
   const keys = (all ? Object.keys(local).filter(isMemoryKey) : Object.keys(st.dirty)).filter((k) => !(st.pulled[k] && st.pulled[k] === hash(JSON.stringify(local[k] ?? null))));
   for (const k of Object.keys(st.dirty)) if (!keys.includes(k)) delete st.dirty[k];
   if (!keys.length) { await setState(st); return 0; }
+  // Lo que otro aparato escribió después de lo último que este vio se junta, no se pisa (arriba: juntar).
+  const bases = await chrome.storage.local.get(keys.map((k) => BASE + k));
+  const fechas = await remotas(c, keys, 'key,updated_at,deleted');
+  const choque = keys.filter((k) => { const r = fechas[k]; const b = bases[BASE + k]; return r && !r.deleted && esObjeto(local[k]) && (!b || Date.parse(r.updated_at) > Date.parse(b.at)); });
+  if (choque.length) {
+    const remos = await remotas(c, choque, 'key,value,updated_at');
+    const juntados = {};
+    for (const k of choque) {
+      if (!remos[k]) continue;
+      const m = juntar(local[k], remos[k].value, bases[BASE + k]?.f);
+      if (JSON.stringify(m) !== JSON.stringify(local[k])) { local[k] = m; juntados[k] = m; }
+    }
+    if (Object.keys(juntados).length) await chrome.storage.local.set(juntados);
+  }
   const rows = keys.map((k) => rowOf(k, local[k]));
   // Vectores solo para extractos cuyo texto cambio; se apuntan en cuanto se calculan.
   const need = rows.filter((r) => r.key.startsWith('extract:') && !r.deleted && r.text_for_search && st.emb[r.key] !== hash(r.text_for_search));
@@ -118,7 +164,10 @@ export async function push({ all = false } = {}) {
         const slice = group.slice(i, i + 50);
         const r = await fetch(`${c.url}/rest/v1/memoria?on_conflict=key`, { method: 'POST', headers: headers(c, { Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(slice) });
         if (!r.ok) throw new Error(`Supabase respondió ${r.status} al subir la memoria: ${(await r.text()).slice(0, 200)}`);
-        for (const row of slice) delete st.dirty[row.key];
+        // Lo subido es lo que ahora tiene la nube: su base, y no se vuelve a subir si nada cambia.
+        const nuevas = {};
+        for (const row of slice) { delete st.dirty[row.key]; st.pulled[row.key] = huellaDe(row.value); if (esObjeto(row.value)) nuevas[BASE + row.key] = { at: row.updated_at, f: huellas(row.value) }; }
+        if (Object.keys(nuevas).length) await chrome.storage.local.set(nuevas);
         sent += slice.length;
         await setState(st);
       }
@@ -148,9 +197,12 @@ export async function pull() {
   const set = {}, remove = [];
   st.pulled = st.pulled || {};
   for (const row of rows) {
-    if (st.dirty[row.key]) continue;
-    if (row.deleted) { remove.push(row.key); delete st.pulled[row.key]; }
-    else { set[row.key] = row.value; st.pulled[row.key] = hash(JSON.stringify(row.value ?? null)); }
+    if (st.dirty[row.key]) continue; // lo de aquí sin subir: al subir se junta con esto (juntar)
+    if (row.deleted) { remove.push(row.key, BASE + row.key); delete st.pulled[row.key]; }
+    else {
+      set[row.key] = row.value; st.pulled[row.key] = hash(JSON.stringify(row.value ?? null));
+      if (esObjeto(row.value)) set[BASE + row.key] = { at: row.updated_at, f: huellas(row.value) };
+    }
   }
   if (Object.keys(set).length) await chrome.storage.local.set(set);
   if (remove.length) await chrome.storage.local.remove(remove);
