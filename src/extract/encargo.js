@@ -14,6 +14,7 @@ import { getSettings } from '../core/settings.js';
 import { shortName } from './campos.js';
 import { answersForFill, flushAnswers } from './responder.js';
 import { $, OUTLINE_KINDS, S, busy, escapeHtml, idle } from './shared.js';
+import { icon } from '../ui/icons.js';
 
 const formatosDe = (data) => ((data?.meta || []).find(([k]) => /formatos/i.test(k)) || [])[1] || '';
 export const esPresentacion = (data) => /\bpptx?\b/i.test(formatosDe(data)) && !/\b(docx?|pdf)\b/i.test(formatosDe(data));
@@ -140,12 +141,25 @@ export async function prepararEncargo() {
   }
 }
 
+// La tarjeta del encargo (02-12, Daniel: "se ve medio fea"): cabecera con su estado, qué es en una
+// línea, los archivos como fichas, el botón y "Ver el encargo" discreto al lado.
 function encargoHtml() {
   const e = S.data.encargo;
   if (!e) return '';
   const n = (e.archivos || []).length;
-  const lista = n ? `<ul class="enc-files">${e.archivos.map((a) => `<li>${escapeHtml(a.nombre)}</li>`).join('')}</ul>` : '';
-  return `<div class="post encargo"><h3>Encargo para Claude Code</h3><p class="hint">Cópialo y pégalo en Claude Code, en la computadora: arma el archivo con todo esto y lo deja en Descargas.${n ? ` Al copiarlo, en la computadora también se bajan ${n === 1 ? 'el archivo que lo acompaña' : `los ${n} archivos que lo acompañan`}.` : ''}</p>${lista}<p class="btns"><button class="primary" id="enc-copy">Copiar el encargo</button><span class="hint" id="enc-st"></span></p><details class="full"><summary>Ver el encargo</summary><pre class="encargo-txt">${escapeHtml(e.texto)}</pre></details></div>`;
+  const ppt = esPresentacion(S.data);
+  const puntos = ((S.data.meta || []).find(([k]) => /puntos/i.test(k)) || [])[1];
+  const que = [ppt ? 'Presentación de PowerPoint' : 'Hoja de Excel', puntos ? `${puntos} puntos` : '', 'en inglés'].filter(Boolean).join(' · ');
+  const ext = (a) => (/\.(\w+)$/.exec(a.nombre)?.[1] || 'archivo').toLowerCase();
+  const ficha = (a) => `<li class="enc-ficha"><span class="enc-ext x-${escapeHtml(ext(a).slice(0, 4))}">${escapeHtml(ext(a).toUpperCase())}</span><span class="enc-nom">${escapeHtml(a.nombre.replace(/\.\w+$/, ''))}</span></li>`;
+  const fichas = n ? `<ul class="enc-fichas">${e.archivos.map(ficha).join('')}</ul>` : '';
+  return `<div class="post encargo">
+    <div class="enc-cab"><span class="enc-ico">${icon('terminal')}</span><div class="enc-tit"><h3>Encargo para Claude Code</h3><p class="enc-que">${escapeHtml(que)}</p></div><span class="enc-estado" id="enc-estado">Listo</span></div>
+    ${fichas}
+    <p class="btns enc-acc"><button class="primary" id="enc-copy">${icon('copy')}Copiar el encargo</button><button class="link" id="enc-ver">Ver el encargo</button></p>
+    <p class="enc-nota" id="enc-st">Pégalo en Claude Code: hace el archivo y lo deja en Descargas.${n ? `<span class="solo-extension"> Al copiarlo se ${n === 1 ? 'baja el archivo' : `bajan los ${n} archivos`} que necesita.</span>` : ''}</p>
+    <pre class="encargo-txt" id="enc-txt" hidden>${escapeHtml(e.texto)}</pre>
+  </div>`;
 }
 
 // Bajar los archivos que acompañan (solo en la computadora: Claude Code está ahí).
@@ -175,13 +189,15 @@ export function pintarEncargo() {
   box?.querySelector('.post.encargo')?.remove();
   if (!S.data.encargo || !box) return;
   box.insertAdjacentHTML('beforeend', encargoHtml());
+  $('#enc-ver')?.addEventListener('click', (e) => { const t = $('#enc-txt'); t.hidden = !t.hidden; e.currentTarget.textContent = t.hidden ? 'Ver el encargo' : 'Ocultar el encargo'; });
   $('#enc-copy')?.addEventListener('click', async (e) => {
-    const b = e.currentTarget; const st = $('#enc-st');
-    try { await navigator.clipboard.writeText(S.data.encargo.texto); } catch { if (st) st.textContent = 'No se pudo copiar: abre "Ver el encargo" y cópialo a mano.'; return; }
+    const b = e.currentTarget; const st = $('#enc-st'); const estado = $('#enc-estado');
+    try { await navigator.clipboard.writeText(S.data.encargo.texto); } catch { if (st) st.textContent = 'No se pudo copiar: ábrelo con "Ver el encargo" y cópialo a mano.'; return; }
     b.classList.remove('primary');
-    b.textContent = 'Copiar otra vez';
-    if (st) st.textContent = 'Copiado: pégalo en Claude Code.';
+    b.innerHTML = `${icon('copy')}Copiar otra vez`;
+    if (estado) { estado.textContent = 'Copiado'; estado.classList.add('ok'); }
+    if (st) st.textContent = 'Ahora pégalo en Claude Code.';
     const n = await bajarArchivos(st);
-    if (n && st && /^Copiado/.test(st.textContent)) st.textContent = `Copiado, y ${n === 1 ? 'el archivo bajado' : `${n} archivos bajados`} a Descargas: pégalo en Claude Code.`;
+    if (n && st && /^Ahora/.test(st.textContent)) st.textContent = `Ahora pégalo en Claude Code. ${n === 1 ? 'El archivo que necesita ya está' : `Los ${n} archivos que necesita ya están`} en Descargas.`;
   });
 }

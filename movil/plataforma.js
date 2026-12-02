@@ -216,11 +216,18 @@
     const lengua = target === 'es' ? 'Spanish' : 'English';
     const partes = [];
     for (let i = 0; i < texts.length; i += 40) partes.push(texts.slice(i, i + 40));
+    // Sin razonar (02-12: sin decirlo, el modelo "pensaba" cada trozo y una página corta se quedaba en
+    // "Traduciendo…" minutos) y con un límite por trozo: si no llega (iOS cortó la conexión), ese
+    // trozo queda en inglés en vez de esperar para siempre.
     const una = async (parte) => {
       const user = `Translate each string of this JSON array into ${lengua}. Keep Markdown, links and line breaks exactly; translate nothing that is code or a name. Respond with ONLY a JSON object: {"t": [the translations, same order, same length]}.\n${JSON.stringify(parte)}`;
-      const r = await complete({ system: 'You are a precise translator for a university student.', user, config: s.cloud, json: true });
+      const ctrl = new AbortController();
+      const limite = setTimeout(() => ctrl.abort(), 60000);
       let t = [];
-      try { const raw = String(r.text || ''); t = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).t || []; } catch { t = []; }
+      try {
+        const r = await complete({ system: 'You are a precise translator for a university student.', user, config: { ...s.cloud, reasoningEffort: 'none' }, json: true, signal: ctrl.signal });
+        const raw = String(r.text || ''); t = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).t || [];
+      } catch { t = []; } finally { clearTimeout(limite); }
       return parte.map((x, k) => (typeof t[k] === 'string' ? t[k] : x));
     };
     // Tres trozos a la vez: una lección larga se traducía de uno en uno (y se esperaba la suma).

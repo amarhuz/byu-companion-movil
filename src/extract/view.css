@@ -724,9 +724,29 @@ body.lector #brief .orig:has(#read-slot) { display: none; } /* "Marcar como leí
 .materials .row .preparando { color: var(--soft); background: none; }
 .materials .row .preparando.mal { color: var(--warn); white-space: normal; }
 
-/* El encargo para Claude Code (encargo.js): presentación o Excel. */
-.post.encargo .enc-files { margin: 6px 0 4px; padding-left: 20px; font-size: var(--fs-2); color: var(--soft-2); }
-.post.encargo .encargo-txt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; margin: 8px 0 0; padding: 12px 14px; font-size: var(--fs-1); line-height: 1.5; background: var(--panel); border-radius: var(--r-2); }
+/* El encargo para Claude Code (encargo.js): presentación o Excel. Tarjeta con cabecera y estado,
+   los archivos como fichas, el botón y "Ver el encargo" discreto (02-12). */
+.post.encargo { padding: 16px 18px; border: 1px solid var(--line-2); border-radius: var(--r-3); background: var(--panel); }
+.post.encargo .enc-cab { display: flex; align-items: center; gap: 12px; }
+.post.encargo .enc-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--accent-bg); color: var(--accent); }
+.post.encargo .enc-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.post.encargo .enc-tit { flex: 1; min-width: 0; }
+.post.encargo .enc-tit h3 { margin: 0; font-size: var(--fs-3); font-weight: 600; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.post.encargo .enc-que { margin: 2px 0 0; font-size: var(--fs-2); color: var(--soft); }
+.post.encargo .enc-estado { flex: none; padding: 3px 10px; border-radius: 999px; font-size: var(--fs-1); font-weight: 600; background: var(--fill); color: var(--soft); }
+.post.encargo .enc-estado.ok { background: var(--ok-bg); color: var(--ok); }
+.post.encargo .enc-fichas { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.post.encargo .enc-ficha { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line-2); font-size: var(--fs-2); }
+.post.encargo .enc-ext { flex: none; padding: 2px 6px; border-radius: 6px; background: #1f7f3a; color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; }
+.post.encargo .enc-ext:is(.x-ppt, .x-pptx) { background: #c4501d; }
+.post.encargo .enc-ext:is(.x-doc, .x-docx) { background: #2b5fb4; }
+.post.encargo .enc-nom { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.post.encargo .enc-acc { margin: 14px 0 0; gap: 14px; }
+.post.encargo #enc-copy { display: inline-flex; align-items: center; gap: 8px; }
+.post.encargo #enc-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.post.encargo .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: var(--fs-2); cursor: pointer; }
+.post.encargo .enc-nota { margin: 8px 0 0; font-size: var(--fs-2); color: var(--soft); line-height: 1.45; }
+.post.encargo .encargo-txt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; margin: 12px 0 0; padding: 12px 14px; font-size: var(--fs-1); line-height: 1.5; background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; }
 
 /* El título entero de un anuncio o un mensaje, en español (shared.js: tituloEnPantalla). En la
    computadora ya cabe en la barra; en el teléfono la barra lo corta. */
