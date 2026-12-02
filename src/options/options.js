@@ -136,7 +136,7 @@ async function paintSbEstado() {
     const st = await ask('cloud-status');
     const text = !st.configured ? 'sin configurar (Configuración)'
       : !st.token ? 'configurada · el token se registra en la primera sincronización'
-      : st.failedAt ? `la última subida falló ${ago(st.failedAt)} · ${st.pending} cambios pendientes`
+      : st.failedAt ? `la última subida falló ${ago(st.failedAt)}${st.error ? ` (${st.error})` : ''} · ${st.pending} cambios pendientes`
       : (st.last ? `sincronizada ${ago(st.last)}` : 'aún no sincronizada') + (st.pending ? ` · ${st.pending} cambios pendientes` : '');
     setSt('sb', st.configured && st.token && !st.failedAt, text);
   } catch { setSt('sb', false, 'no responde'); }

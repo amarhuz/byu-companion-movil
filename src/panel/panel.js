@@ -305,6 +305,7 @@ async function attachOrder() {
 
 // Avance de cada tarea pendiente segun lo guardado en la Memoria (esqueleto, partes
 // redactadas, entregable). { [key]: 0..1 }
+const conEncargo = new Set(); // tareas con el encargo para Claude Code preparado ("Encargo listo")
 async function avances(work) {
   const out = {};
   const tasks = work.filter((it) => (it.kind === 'Tarea' || it.kind === 'Discusión') && !isTramite(it.title));
@@ -316,6 +317,7 @@ async function avances(work) {
     const data = await getExtract(e.id).catch(() => null);
     const a = avanceDe(data);
     if (a > 0) out[it.key] = a;
+    if (data?.encargo) conEncargo.add(it.key); else conEncargo.delete(it.key);
   }));
   return out;
 }
@@ -419,6 +421,7 @@ function marcaDe(it) {
 function estadoDe(it, a) {
   if (it.missing) return ' <span class="estado falta">Falta</span>';
   if (!['Tarea', 'Discusión'].includes(it.kind) || isTramite(it.title)) return '';
+  if (conEncargo.has(it.key)) return ' <span class="estado curso">Encargo listo</span>';
   if (a >= 0.9) return ' <span class="estado listo">Lista para subir</span>';
   if (a > 0.05) return ` <span class="estado curso">En progreso · ${Math.round(a * 100)} %</span>`;
   return '';

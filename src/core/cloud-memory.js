@@ -118,7 +118,7 @@ async function embed(c, texts) {
 // subidas ni embeddings (del 16 al 21-09 un borrado que la tabla rechazaba hacia fallar
 // cada pasada, y cada minuto se volvian a pedir los mismos vectores y a subir las mismas
 // filas). Tras un fallo se espera BACKOFF antes de volver a intentarlo.
-const BACKOFF_MS = 30 * 60 * 1000;
+const BACKOFF_MS = 5 * 60 * 1000; // 30 min dejaba un aparato sin subir media hora sin decir nada (02-12)
 export async function push({ all = false } = {}) {
   let c = await cfg();
   if (!c.url || !c.key) return 0;
@@ -174,10 +174,11 @@ export async function push({ all = false } = {}) {
     }
   } catch (err) {
     st.failedAt = Date.now();
+    st.error = String(err?.message || err).slice(0, 160);
     await setState(st);
     throw err;
   }
-  delete st.failedAt;
+  delete st.failedAt; delete st.error;
   st.last = new Date().toISOString();
   await setState(st);
   return sent;
@@ -227,5 +228,5 @@ export async function search(query, { course = '', k = 8, queryEn = '' } = {}) {
 export async function status() {
   const st = await state();
   const c = await cfg();
-  return { configured: !!(c.url && c.key), token: !!c.token, last: st.last, pending: Object.keys(st.dirty).length, failedAt: st.failedAt || null };
+  return { configured: !!(c.url && c.key), token: !!c.token, last: st.last, pending: Object.keys(st.dirty).length, failedAt: st.failedAt || null, error: st.error || '' };
 }
