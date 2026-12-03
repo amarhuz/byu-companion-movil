@@ -114,7 +114,9 @@ async function init() {
   // una página del curso o a una lección se abren aquí (02-12; materials.js: abrirDentro).
   document.addEventListener('click', (e) => {
     const a = e.target.closest?.('#out a[href], #brief a[href], #short a[href], #lead a[href], #feedback a[href]');
-    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || !abreDentro(a.href)) return;
+    // Los botones a Canvas ("Reportar asistencia", "Hacerlo en Canvas", "Ir al cuestionario") van a
+    // Canvas: el 02-12 este atajo se los quedaba y no hacían nada. Un enlace a esta misma tarea, también.
+    if (!a || a.classList.contains('btn') || e.defaultPrevented || e.metaKey || e.ctrlKey || !abreDentro(a.href, S.data?.url)) return;
     e.preventDefault();
     if (a.classList.contains('busy')) return;
     a.classList.add('busy');

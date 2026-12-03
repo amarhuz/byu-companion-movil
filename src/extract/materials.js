@@ -229,15 +229,16 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
 // del curso o a una lección del Resource Center se abre aquí, en español, como en Material (02-12,
 // Daniel: en el teléfono salía al navegador). Si aún no está guardada, se guarda al tocarlo. Lo demás
 // (archivos, páginas de fuera) sigue abriéndose fuera.
-export const abreDentro = (url) => {
+export const abreDentro = (url, actual = '') => {
   const u = String(url || '');
   if (isFileUrl(u) || /\/files\//.test(u)) return false;
+  const ref = parseItemUrl(u);
+  if (actual && sameUrl(ref ? ref.url : u) === sameUrl(actual)) return false; // esta misma: a Canvas
   return !!parseItemUrl(u) || /^https?:\/\/resourcecenter\.byupathway\.(edu|org)\//.test(u);
 };
 export async function abrirDentro(url, title = '') {
   const ref = parseItemUrl(url);
   const destino = ref ? ref.url : url;
-  if (S.data?.url && sameUrl(S.data.url) === sameUrl(destino)) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } // es esta misma
   const ya = (await listExtracts()).find((e) => sameUrl(e.url) === sameUrl(destino) || sameUrl(e.url) === sameUrl(url));
   const id = ya?.id || await saveReading(destino, title);
   const w = window.open(`view.html?id=${encodeURIComponent(id)}${S.data?.id ? '&desde=' + encodeURIComponent(S.data.id) : ''}`, '_blank');
