@@ -85,22 +85,25 @@ async function pintarRubrica() {
 }
 
 // Rubrica en espanol (criterios, detalle y niveles), traducida en local una sola vez.
-export async function ensureRubricEs() {
+// Está traducida si casa con la rúbrica (mismos criterios y niveles) y algo cambió del inglés. Si la
+// traducción falla (o vuelve igual), se usa el inglés en pantalla pero no se guarda: se reintenta al
+// abrirla (07-12: la de W06 quedó guardada en inglés y la nota del grader salía en inglés).
+const rubricaEsLista = (rub, es) => Array.isArray(es) && es.length === rub.length && es.every((e, i) => (e?.niveles || []).length === (rub[i].niveles || []).length) && es.some((e, i) => e.criterio !== rub[i].criterio || (e.niveles || []).some((t, k) => t !== rub[i].niveles[k]?.texto));
+export async function ensureRubricEs({ aviso = true } = {}) {
   const rub = S.data.rubric || [];
-  const want = rub.reduce((n, r) => n + 2 + (r.niveles || []).length, 0);
-  if (S.data.rubricEs && S.data.rubricEs.length === rub.length && (S.data.rubricEs.n === want || !rub.some((r) => r.niveles?.length))) return;
+  if (!rub.length || rubricaEsLista(rub, S.data.rubricEs)) return;
   const box = $('#rubric');
-  box.innerHTML = '<h2>Cómo te califican</h2><p class="wait">Traduciendo la rúbrica…</p>';
+  if (aviso && box) box.innerHTML = '<h2>Cómo te califican</h2><p class="wait">Traduciendo la rúbrica…</p>';
+  const enIngles = () => rub.map((r) => ({ criterio: r.criterio, detalle: r.detalle, niveles: (r.niveles || []).map((n) => n.texto) }));
   try {
     const texts = rub.flatMap((r) => [r.criterio, r.detalle, ...(r.niveles || []).map((n) => n.texto)]);
     const out = await ask('translate-many', { texts, from: 'en', target: 'es' });
     let k = 0;
-    S.data.rubricEs = rub.map((r) => { const e = { criterio: out[k++] || r.criterio, detalle: out[k++] || r.detalle, niveles: (r.niveles || []).map((n) => out[k++] || n.texto) }; return e; });
-    S.data.rubricEs.n = want;
-  } catch {
-    S.data.rubricEs = rub.map((r) => ({ criterio: r.criterio, detalle: r.detalle, niveles: (r.niveles || []).map((n) => n.texto) }));
-  }
-  await updateExtract(S.data.id, { rubricEs: S.data.rubricEs });
+    const es = rub.map((r) => ({ criterio: out[k++] || r.criterio, detalle: out[k++] || r.detalle, niveles: (r.niveles || []).map((n) => out[k++] || n.texto) }));
+    if (!rubricaEsLista(rub, es)) { S.data.rubricEs = enIngles(); return; }
+    S.data.rubricEs = es;
+    await updateExtract(S.data.id, { rubricEs: es });
+  } catch { S.data.rubricEs = enIngles(); }
 }
 
 // Comentarios anteriores del grader en este curso (de la Memoria): con ellos, la
@@ -151,19 +154,36 @@ export async function renderFeedback() {
   box.hidden = false;
   const key = 'grade:' + (fb.submissionId || '');
   const marks = (await chrome.storage.local.get('readMarks')).readMarks || {};
-  const rows = (S.data.rubric || []).map((r) => {
+  // La rúbrica, en español (también en las tareas de encargo, que no muestran la nota estimada).
+  await ensureRubricEs({ aviso: false }).catch(() => {});
+  // Como en la nota estimada (07-12, Daniel: en el teléfono se perdía el formato): primero lo que
+  // perdió puntos, con su nivel y qué significa; lo que sacó completo, plegado en una línea. Sin el
+  // código del curso ("PS 04.06.08:"). El comentario, en párrafos y con sus enlaces tocables.
+  const nombreNivel = (n) => ({ good: 'Bien', fair: 'Regular', 'not yet': 'Aún no', zero: 'Cero', excellent: 'Excelente', proficient: 'Bien' })[String(n || '').trim().toLowerCase()] || n || '';
+  const limpia = (t) => String(t || '').replace(/\bPS\s*\d+(?:\.\d+)*\s*:\s*/i, '');
+  const filas = (S.data.rubric || []).map((r, i) => {
     const a = fb.rubric?.[r.id];
-    if (!a) return '';
-    const lvl = (r.niveles || []).find((n) => n.id === a.rating_id) || (r.niveles || []).find((n) => +n.puntos === +a.points);
+    if (!a) return null;
+    const es = S.data.rubricEs?.[i] || {};
+    const k = (r.niveles || []).findIndex((n) => n.id === a.rating_id);
+    const nivel = k >= 0 ? k : (r.niveles || []).findIndex((n) => +n.puntos === +a.points);
     const full = +a.points >= +r.puntos;
-    return `<li><span class="c">${escapeHtml((S.data.rubricEs?.[(S.data.rubric || []).indexOf(r)] || {}).criterio || r.criterio)}</span><span class="g ${full ? 'full' : 'part'}">${a.points ?? '–'} / ${r.puntos}${lvl?.nombre ? ' · ' + escapeHtml(lvl.nombre) : ''}</span>${a.comments ? `<span class="note">${escapeHtml(a.comments)}</span>` : ''}</li>`;
-  }).join('');
-  const comments = fb.comments.map((c, k) => `<div class="cm"><div class="who">${escapeHtml(c.by)}${c.at ? ' · ' + new Date(c.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div><p>${escapeHtml(fb.commentsEs?.[k] || c.text)}</p>${fb.commentsEs?.[k] ? `<details><summary>En inglés</summary><p>${escapeHtml(c.text)}</p></details>` : ''}</div>`).join('');
+    const que = !full && nivel >= 0 ? (es.niveles?.[nivel] || r.niveles[nivel].texto) : '';
+    const html = `<li><span class="c">${escapeHtml(limpia(es.criterio || r.criterio))}</span><span class="g ${full ? 'full' : 'part'}">${a.points ?? '–'} / ${r.puntos}${!full && nivel >= 0 ? ' · ' + escapeHtml(nombreNivel(r.niveles[nivel].nombre)) : ''}</span>${que ? `<span class="note">${escapeHtml(que)}</span>` : ''}${a.comments ? `<span class="note">${escapeHtml(a.comments)}</span>` : ''}</li>`;
+    return { full, html };
+  }).filter(Boolean);
+  const perdidos = filas.filter((f) => !f.full);
+  const completos = filas.filter((f) => f.full);
+  const rows = (perdidos.length ? `<ul class="fbr">${perdidos.map((f) => f.html).join('')}</ul>` : '')
+    + (completos.length ? `<details class="fbr-ok"${perdidos.length ? '' : ' open'}><summary>Al máximo: ${completos.length} criterio${completos.length > 1 ? 's' : ''}</summary><ul class="fbr">${completos.map((f) => f.html).join('')}</ul></details>` : '');
+  const parrafos = (t) => String(t || '').split(/\n+/).map((s) => s.trim()).filter(Boolean)
+    .map((s) => `<p>${escapeHtml(s).replace(/(https?:\/\/[^\s<]+[^\s<.,;:)])/g, '<a href="$1" target="_blank" rel="noreferrer">$1</a>')}</p>`).join('');
+  const comments = fb.comments.map((c, k) => `<div class="cm"><div class="who">${escapeHtml(c.by)}${c.at ? ' · ' + new Date(c.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div>${parrafos(fb.commentsEs?.[k] || c.text)}${fb.commentsEs?.[k] ? `<details><summary>En inglés</summary>${parrafos(c.text)}</details>` : ''}</div>`).join('');
   // Calibracion: la estimacion de la extension frente a la nota real, para saber cuanto fiarse.
   const est = S.data.grading?.total?.got != null && fb.score != null ? `<p class="que">La estimación fue ${S.data.grading.total.got}${Math.abs(S.data.grading.total.got - fb.score) <= 1 ? ': acertó' : S.data.grading.total.got > fb.score ? ': se pasó de optimista' : ': se quedó corta'}.</p>` : '';
   // La nota, grande y arriba, como la estimada (30-11).
   const full = fb.score != null && S.data.points && +fb.score >= +S.data.points;
-  box.innerHTML = `<h2>Nota del grader</h2><div class="resumen ${full ? 'full' : 'part'}"><p class="cifra"><strong>${fb.score ?? '?'}</strong>${S.data.points ? ' de ' + S.data.points : ''}</p>${est}</div>${rows ? `<ul class="fbr">${rows}</ul>` : ''}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
+  box.innerHTML = `<h2>Nota del grader</h2><div class="resumen ${full ? 'full' : 'part'}"><p class="cifra"><strong>${fb.score ?? '?'}</strong>${S.data.points ? ' de ' + S.data.points : ''}</p>${est}</div>${rows}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
   $('#fb-seen').addEventListener('click', async () => {
     const m = (await chrome.storage.local.get('readMarks')).readMarks || {};
     if (m[key]) delete m[key]; else m[key] = Date.now();

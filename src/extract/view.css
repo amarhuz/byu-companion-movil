@@ -313,10 +313,15 @@
 .feedback .fbr .note { grid-column: 1 / -1; font-size: var(--fs-2); color: var(--soft-2); }
 .feedback .cm { margin: 8px 0; padding: 10px 12px; background: var(--panel); border-radius: var(--r-2); }
 .feedback .cm .who { font-size: var(--fs-2); color: var(--soft); margin: 0 0 4px; }
-.feedback .cm p { margin: 0; }
+.feedback .cm p { margin: 0 0 10px; line-height: 1.5; }
+.feedback .cm p:last-child { margin-bottom: 0; }
+.feedback .cm a { overflow-wrap: anywhere; }
+.feedback .fbr-ok { margin: 0 0 12px; }
+.feedback .fbr-ok > summary { cursor: pointer; padding: 8px 0; font-size: var(--fs-2); color: var(--ok); font-weight: 600; }
+.feedback .fbr-ok .fbr { margin: 0; }
+.feedback .fbr .c { min-width: 0; overflow-wrap: anywhere; }
 .feedback .cm details { margin: 6px 0 0; font-size: var(--fs-2); color: var(--soft); }
 .feedback .cm details summary { cursor: pointer; }
-.feedback .cm p { white-space: pre-line; }
 .feedback .orig { margin: 12px 0 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .steps { max-width: 78ch; margin: 22px auto -6px; display: flex; gap: 6px; flex-wrap: wrap; }
 .steps a { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--soft); text-decoration: none; font-size: var(--fs-2); }
