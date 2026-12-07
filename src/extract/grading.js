@@ -184,11 +184,15 @@ export async function renderFeedback() {
   // La nota, grande y arriba, como la estimada (30-11).
   const full = fb.score != null && S.data.points && +fb.score >= +S.data.points;
   box.innerHTML = `<h2>Nota del grader</h2><div class="resumen ${full ? 'full' : 'part'}"><p class="cifra"><strong>${fb.score ?? '?'}</strong>${S.data.points ? ' de ' + S.data.points : ''}</p>${est}</div>${rows}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
-  $('#fb-seen').addEventListener('click', async () => {
+  // Al momento, sin volver a pedir la nota a Canvas (07-12, Daniel: "no funciona": en el teléfono
+  // repintaba la tarjeta entera pidiéndola otra vez y, si no llegaba, el botón no cambiaba).
+  $('#fb-seen').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
     const m = (await chrome.storage.local.get('readMarks')).readMarks || {};
     if (m[key]) delete m[key]; else m[key] = Date.now();
     await chrome.storage.local.set({ readMarks: m });
-    renderFeedback();
+    b.textContent = m[key] ? '✓ Visto' : 'Marcar como visto';
+    b.classList.toggle('primary', !m[key]);
   });
 }
 
