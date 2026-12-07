@@ -1,4 +1,5 @@
 import { EXTRACT_V, extractItem, parseItemUrl } from '../core/canvas.js';
+import { esEncuestaExterna, isTramite } from '../core/canvas-api.js';
 import { getExtract, removeExtract, saveExtract, updateExtract } from '../core/library.js';
 import { fetchPage } from '../core/crawl.js';
 import { build } from '../core/canvas.js';
@@ -164,6 +165,9 @@ async function init() {
     renderAnnouncementBrief();
     return;
   }
+  // Lo ya guardado se vuelve a mirar con la regla de ahora (07-12: la evaluación del curso de W07
+  // quedó guardada como tarea).
+  if (!S.data.tramite && S.data.kind !== 'Gathering' && TASK_KINDS.has(S.data.kind) && (isTramite(S.data.title) || esEncuestaExterna(S.data))) S.data.tramite = true;
   // Un tramite (encuesta, reporte, check-in) no lleva material ni desarrollo: una nota de
   // que piden y el boton para hacerlo en Canvas.
   if (S.data.tramite && TASK_KINDS.has(S.data.kind)) { renderTramite(); return; }

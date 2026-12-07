@@ -29,7 +29,11 @@ export async function apiAll(origin, path, max = 6) {
 export const isGathering = (title) => /\bgathering\b/i.test(String(title || ''));
 export const isDevotional = (title) => /\bdevotional\b/i.test(String(title || ''));
 // Burocracia y extras: encuestas, reportes de asistencia, practicas opcionales.
-export const isTramite = (title) => /\b(survey|encuesta|attendance|check-?in|report)\b/i.test(String(title || '')) && !/\bapplication activity\b/i.test(String(title || ''));
+// 07-12: también la evaluación del curso ("W07 End-of-Course Evaluation" salía como tarea).
+export const isTramite = (title) => /\b(survey|encuesta|attendance|check-?in|report|(end[- ]of[- ])?course evaluation)\b/i.test(String(title || '')) && !/\bapplication activity\b/i.test(String(title || ''));
+// Una tarea que se entrega en una herramienta externa y cuyas instrucciones son una encuesta, se llame
+// como se llame (07-12).
+export const esEncuestaExterna = (data) => /herramienta externa/i.test(JSON.stringify(data?.meta || [])) && /\b(survey|questionnaire|encuesta)\b/i.test(String(data?.markdown || ''));
 export const isOpcional = (title) => /\b(optional|practice|vocabulary list|typing skills|listening and speaking)\b/i.test(String(title || ''));
 
 export function parseItemUrl(url) {

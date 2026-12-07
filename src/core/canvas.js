@@ -14,7 +14,7 @@ import { citaLeccion, enunciadoDe, temaEnTexto, cleanTitle, dedupeMaterials, isF
 // Los bytes de los .docx bajados al reunir material, por URL, para que la vista no los
 // vuelva a bajar al leer los campos de la plantilla (misma pestana, en memoria).
 export const fileBytes = new Map();
-import { ITEM_URL, api, apiAll, isGathering, isDevotional, parseItemUrl, absolute, when, listCourses, listTodo, listAnnouncements, listFeedback, videosOf, listConversations, getConversation, courseGrade, isTramite, isOpcional } from './canvas-api.js';
+import { ITEM_URL, api, apiAll, isGathering, isDevotional, parseItemUrl, absolute, when, listCourses, listTodo, listAnnouncements, listFeedback, videosOf, listConversations, getConversation, courseGrade, isTramite, isOpcional, esEncuestaExterna } from './canvas-api.js';
 export { ITEM_URL, api, isGathering, isDevotional, parseItemUrl, when, listCourses, listTodo, listAnnouncements, listFeedback, videosOf, listConversations, getConversation, courseGrade, isTramite, isOpcional };
 
 
@@ -362,7 +362,7 @@ export function build({ title, kind, meta, sections, rubric = [], url, ...rest }
   if (rubric.length) parts.push({ title: 'Rúbrica', body: rubricTable(rubric) });
   for (const s of parts) lines.push('', '---', '', `## ${s.title}`, '', s.body.trim());
   const markdown = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
-  return { ...rest, url, title, kind, meta: rows, sections: parts, rubric, markdown, extractV: EXTRACT_V, tramite: isTramite(title) && kind !== 'Gathering', opcional: isOpcional(title) };
+  return { ...rest, url, title, kind, meta: rows, sections: parts, rubric, markdown, extractV: EXTRACT_V, tramite: (isTramite(title) || esEncuestaExterna({ meta: rows, markdown })) && kind !== 'Gathering', opcional: isOpcional(title) };
 }
 
 // ---------- El material de una tarea ----------
