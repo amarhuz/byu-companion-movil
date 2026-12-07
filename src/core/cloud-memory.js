@@ -4,6 +4,7 @@
 // marcas, subtitulos); nunca ajustes ni claves.
 
 import { getSettings, saveSettings } from './settings.js';
+import { sameUrl } from './library.js';
 
 const SYNC_KEY = 'cloudSync'; // { last, dirty: {key: true}, emb: {key: hash} }
 const EMBED_MODEL = 'text-embedding-3-small';
@@ -89,6 +90,31 @@ export function juntar(local, remoto, base) {
   }
   return out;
 }
+// El índice de lo guardado ('library') es una lista: también se junta (07-12: un aparato subió su
+// índice sin las páginas de la semana, el otro lo bajó, dejó de verlas y las volvió a leer de Canvas
+// con otro nombre: todo W07 dos veces y la IA pagada dos veces). Por id, la entrada más nueva; nunca
+// dos de la misma dirección (la más nueva); lo que se borró en un lado no vuelve del otro.
+export function juntarIndice(a, b) {
+  const porId = new Map();
+  for (const e of [...(b || []), ...(a || [])]) { if (!e?.id) continue; const y = porId.get(e.id); if (!y || (e.at || 0) >= (y.at || 0)) porId.set(e.id, e); }
+  const porUrl = new Map(); const sinUrl = [];
+  for (const e of porId.values()) { if (!e.url) { sinUrl.push(e); continue; } const u = sameUrl(e.url); const y = porUrl.get(u); if (!y || (e.at || 0) > (y.at || 0)) porUrl.set(u, e); }
+  return [...porUrl.values(), ...sinUrl].sort((x, y) => (y.at || 0) - (x.at || 0));
+}
+async function juntarLibreria(local, remoto, c) {
+  const m = juntarIndice(local, remoto);
+  const enLocal = new Set((local || []).map((e) => e.id)); const enRemoto = new Set((remoto || []).map((e) => e.id));
+  const borrados = new Set();
+  // Solo en la nube: ¿se borró aquí? (su ficha está marcada como borrada allá).
+  const soloRemoto = m.filter((e) => !enLocal.has(e.id)).map((e) => 'extract:' + e.id);
+  if (soloRemoto.length && c) { const r = await remotas(c, soloRemoto, 'key,deleted'); for (const k of soloRemoto) if (r[k]?.deleted) borrados.add(k); }
+  // Solo aquí: ¿se borró en el otro aparato? (su ficha ya no está aquí).
+  const soloLocal = m.filter((e) => !enRemoto.has(e.id)).map((e) => 'extract:' + e.id);
+  if (soloLocal.length) { const ex = await chrome.storage.local.get(soloLocal); for (const k of soloLocal) if (!(k in ex)) borrados.add(k); }
+  return m.filter((e) => !borrados.has('extract:' + e.id));
+}
+const esLista = (k, v) => k === 'library' && Array.isArray(v);
+
 const enLista = (keys) => `(${keys.map((k) => `"${String(k).replace(/"/g, '')}"`).join(',')})`;
 async function remotas(c, keys, cols) {
   const out = {};
@@ -136,13 +162,13 @@ export async function push({ all = false } = {}) {
   // Lo que otro aparato escribió después de lo último que este vio se junta, no se pisa (arriba: juntar).
   const bases = await chrome.storage.local.get(keys.map((k) => BASE + k));
   const fechas = await remotas(c, keys, 'key,updated_at,deleted');
-  const choque = keys.filter((k) => { const r = fechas[k]; const b = bases[BASE + k]; return r && !r.deleted && esObjeto(local[k]) && (!b || Date.parse(r.updated_at) > Date.parse(b.at)); });
+  const choque = keys.filter((k) => { const r = fechas[k]; const b = bases[BASE + k]; return r && !r.deleted && (esObjeto(local[k]) || esLista(k, local[k])) && (!b || Date.parse(r.updated_at) > Date.parse(b.at)); });
   if (choque.length) {
     const remos = await remotas(c, choque, 'key,value,updated_at');
     const juntados = {};
     for (const k of choque) {
       if (!remos[k]) continue;
-      const m = juntar(local[k], remos[k].value, bases[BASE + k]?.f);
+      const m = esLista(k, local[k]) ? await juntarLibreria(local[k], remos[k].value, c) : juntar(local[k], remos[k].value, bases[BASE + k]?.f);
       if (JSON.stringify(m) !== JSON.stringify(local[k])) { local[k] = m; juntados[k] = m; }
     }
     if (Object.keys(juntados).length) await chrome.storage.local.set(juntados);
@@ -166,7 +192,7 @@ export async function push({ all = false } = {}) {
         if (!r.ok) throw new Error(`Supabase respondió ${r.status} al subir la memoria: ${(await r.text()).slice(0, 200)}`);
         // Lo subido es lo que ahora tiene la nube: su base, y no se vuelve a subir si nada cambia.
         const nuevas = {};
-        for (const row of slice) { delete st.dirty[row.key]; st.pulled[row.key] = huellaDe(row.value); if (esObjeto(row.value)) nuevas[BASE + row.key] = { at: row.updated_at, f: huellas(row.value) }; }
+        for (const row of slice) { delete st.dirty[row.key]; st.pulled[row.key] = huellaDe(row.value); if (esObjeto(row.value) || esLista(row.key, row.value)) nuevas[BASE + row.key] = { at: row.updated_at, f: huellas(row.value) }; }
         if (Object.keys(nuevas).length) await chrome.storage.local.set(nuevas);
         sent += slice.length;
         await setState(st);
@@ -205,8 +231,18 @@ export async function pull() {
       if (esObjeto(row.value)) set[BASE + row.key] = { at: row.updated_at, f: huellas(row.value) };
     }
   }
+  // El índice se junta con el de aquí en vez de sustituirlo (juntarIndice); si sale distinto de lo
+  // bajado, se sube después.
+  const lib = rows.find((r) => r.key === 'library' && !r.deleted && !st.dirty.library);
+  if (lib) { delete set.library; delete set[BASE + 'library']; }
   if (Object.keys(set).length) await chrome.storage.local.set(set);
   if (remove.length) await chrome.storage.local.remove(remove);
+  if (lib) {
+    const { library: local = [] } = await chrome.storage.local.get('library');
+    const m = await juntarLibreria(Array.isArray(local) ? local : [], lib.value || [], c);
+    await chrome.storage.local.set({ library: m, [BASE + 'library']: { at: lib.updated_at, f: null } });
+    if (JSON.stringify(m) !== JSON.stringify(lib.value)) st.dirty.library = true;
+  }
   if (rows.length) st.last = rows[rows.length - 1].updated_at;
   await setState(st);
   return rows.length;
