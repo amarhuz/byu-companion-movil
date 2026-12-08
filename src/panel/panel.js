@@ -6,7 +6,7 @@
 
 import { getSettings, saveSettings } from '../core/settings.js';
 import { humanError } from '../core/errores.js';
-import { listTodo, listAnnouncements, listFeedback, listConversations, listCourses, courseGrade, isDelivered, parseItemUrl } from '../core/canvas-api.js';
+import { listTodo, listAnnouncements, listFeedback, listConversations, listCourses, courseGrade, isDelivered, parseItemUrl, sinEntrega } from '../core/canvas-api.js';
 import { api, extractItem, isTramite, isOpcional } from '../core/canvas.js';
 import { saveExtract, listExtracts, getExtract, sameUrl, updateExtract } from '../core/library.js';
 import { avanceDe } from '../core/avance.js';
@@ -280,7 +280,9 @@ async function render() {
   // Canvas no registra como entregados (encuestas externas).
   // Lo que Canvas da por hecho y lo marcado aquí, por separado: desmarcar una lectura (deslizando
   // su fila, en el teléfono) la devuelve a la lista. Antes la marca se quedaba hasta releer Canvas.
-  for (const it of items) { if (!('canvasHecho' in it)) it.canvasHecho = !!it.submitted; it.submitted = it.canvasHecho || !!readMarks[it.url]; }
+  // Lo guardado antes del 08-12 puede traer la dirección de la entrega (".../submissions/…"): la de la
+  // tarea, que es con la que se marca.
+  for (const it of items) { it.url = sinEntrega(it.url); if (!('canvasHecho' in it)) it.canvasHecho = !!it.submitted; it.submitted = it.canvasHecho || !!readMarks[it.url]; }
   await attachOrder();
   renderCourses();
   for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);

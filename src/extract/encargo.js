@@ -15,6 +15,7 @@ import { shortName } from './campos.js';
 import { answersForFill, flushAnswers } from './responder.js';
 import { $, OUTLINE_KINDS, S, busy, escapeHtml, idle } from './shared.js';
 import { icon } from '../ui/icons.js';
+import { esExtra } from '../core/rubrica.js';
 
 const formatosDe = (data) => ((data?.meta || []).find(([k]) => /formatos/i.test(k)) || [])[1] || '';
 export const esPresentacion = (data) => /\bpptx?\b/i.test(formatosDe(data)) && !/\b(docx?|pdf)\b/i.test(formatosDe(data));
@@ -51,7 +52,7 @@ export function textoEncargo(data, { respuestas = [], archivos = [], estudiante 
   if ((data.rubric || []).length) {
     L.push('', '## Rúbrica (así se califica)', '');
     for (const r of data.rubric) {
-      L.push(`- **${r.criterio}** (${r.puntos} pts)${r.detalle ? `: ${r.detalle}` : ''}`);
+      L.push(`- **${r.criterio}** (${r.puntos} pts${esExtra(r) ? ', crédito extra: opcional, no cuenta como falta' : ''})${r.detalle ? `: ${r.detalle}` : ''}`);
       for (const n of r.niveles || []) L.push(`  - ${n.nombre || ''} (${n.puntos} pts): ${n.texto || ''}`);
     }
   }

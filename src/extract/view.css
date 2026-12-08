@@ -295,6 +295,12 @@
 .rubric .lvl p { margin: 0; line-height: 1.4; }
 .rubric .lvl.hit { border-color: var(--amber-line); background: var(--amber-bg); }
 .rubric .lvl.hit.full { border-color: var(--ok); background: var(--ok-bg); }
+/* Crédito extra (08-12): opcional; no ganarlo no es que falte algo. Sin color de aviso, plegado aparte. */
+.rubric .lvl.hit.extra { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.rubric details.extras { border-top: 1px solid var(--line-2); }
+.rubric details.extras > summary { cursor: pointer; padding: 10px 0; font-size: var(--fs-2); color: var(--soft); font-weight: 600; }
+.rubric details.extras > .crit { padding-left: 12px; }
+:is(.rubric, .feedback) .resumen .cifra .mas { font-size: var(--fs-3); color: var(--ok); font-weight: 600; }
 .rubric .note { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--amber-line); background: var(--amber-bg); font-size: var(--fs-3); border-radius: 0 6px 6px 0; }
 .rubric .total { margin: 14px 0 0; font-size: var(--fs-3); }
 .rubric .total .hint { font-size: var(--fs-2); color: var(--soft); font-weight: 400; }
@@ -310,6 +316,8 @@
 .feedback .fbr li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0; border-bottom: 1px solid var(--line-2); font-size: var(--fs-3); }
 .feedback .fbr .g { font-weight: 600; color: var(--amber); white-space: nowrap; }
 .feedback .fbr .g.full { color: var(--ok); }
+.feedback .fbr .g.extra { color: var(--soft); font-weight: 500; }
+.feedback .fbr-extra > summary { color: var(--soft); }
 .feedback .fbr .note { grid-column: 1 / -1; font-size: var(--fs-2); color: var(--soft-2); }
 .feedback .cm { margin: 8px 0; padding: 10px 12px; background: var(--panel); border-radius: var(--r-2); }
 .feedback .cm .who { font-size: var(--fs-2); color: var(--soft); margin: 0 0 4px; }

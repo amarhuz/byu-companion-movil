@@ -223,11 +223,23 @@ export async function pull() {
   const rows = await r.json();
   const set = {}, remove = [];
   st.pulled = st.pulled || {};
+  // Lo que se guardó aquí mientras la bajada estaba en camino (una marca, una respuesta) aún no está
+  // apuntado como pendiente: se junta con lo bajado en vez de pisarlo (08-12: la encuesta W07, deslizada
+  // en el teléfono justo al volver a la lista, volvía a salir). Lo de aquí que no cambió desde la
+  // última vez (su base) toma lo de la nube, como antes.
+  const objetos = rows.filter((row) => !row.deleted && !st.dirty[row.key] && esObjeto(row.value)).map((row) => row.key);
+  const ahora = objetos.length ? await chrome.storage.local.get([...objetos, ...objetos.map((k) => BASE + k)]) : {};
   for (const row of rows) {
     if (st.dirty[row.key]) continue; // lo de aquí sin subir: al subir se junta con esto (juntar)
     if (row.deleted) { remove.push(row.key, BASE + row.key); delete st.pulled[row.key]; }
     else {
-      set[row.key] = row.value; st.pulled[row.key] = hash(JSON.stringify(row.value ?? null));
+      let v = row.value;
+      const base = ahora[BASE + row.key]?.f;
+      if (base && esObjeto(v) && esObjeto(ahora[row.key])) {
+        const m = juntar(ahora[row.key], v, base);
+        if (JSON.stringify(m) !== JSON.stringify(v)) { v = m; st.dirty[row.key] = true; }
+      }
+      set[row.key] = v; st.pulled[row.key] = hash(JSON.stringify(row.value ?? null));
       if (esObjeto(row.value)) set[BASE + row.key] = { at: row.updated_at, f: huellas(row.value) };
     }
   }

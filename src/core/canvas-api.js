@@ -36,6 +36,9 @@ export const isTramite = (title) => /\b(survey|encuesta|attendance|check-?in|rep
 export const esEncuestaExterna = (data) => /herramienta externa/i.test(JSON.stringify(data?.meta || [])) && /\b(survey|questionnaire|encuesta)\b/i.test(String(data?.markdown || ''));
 export const isOpcional = (title) => /\b(optional|practice|vocabulary list|typing skills|listening and speaking)\b/i.test(String(title || ''));
 
+// ".../assignments/2/submissions/123" → ".../assignments/2" (la entrega es de la tarea).
+export const sinEntrega = (url) => String(url || '').replace(/(\/courses\/\d+\/assignments\/\d+)\/submissions\/[^?#]*/, '$1');
+
 export function parseItemUrl(url) {
   const m = ITEM_URL.exec(url || '');
   return m ? { origin: m[1], courseId: m[2], kind: m[3], id: m[4], url: m[0] } : null;
@@ -97,10 +100,16 @@ function fromPlanner(i, origin) {
   // Lecturas y eventos no se "entregan": valen la marca de completado del planificador de
   // Canvas y, para los eventos, que ya hayan pasado.
   const dueMs = Date.parse(p.due_at || i.plannable_date || '');
+  // Un trámite calificado está hecho: la encuesta externa avisa a Canvas con la nota, sin "entrega"
+  // (08-12: la W07 End-of-Course Evaluation, 1 de 1 en Canvas, seguía en la lista del teléfono).
+  // Solo trámites: en una tarea, "calificada sin entrega" puede ser el 0 por no entregarla.
   const done = !!i.planner_override?.marked_complete || !!s.submitted || !!s.excused
+    || (!!s.graded && !s.missing && isTramite(p.title || p.name))
     || (type === 'calendar_event' && dueMs < Date.now());
-  // El planificador da los enlaces sin dominio ("/courses/1/assignments/2").
-  const url = i.html_url ? new URL(i.html_url, origin).href : '';
+  // El planificador da los enlaces sin dominio ("/courses/1/assignments/2"), y los de lo entregado o
+  // calificado apuntan a la entrega (".../assignments/2/submissions/<alumno>"): se quedan en la tarea,
+  // la dirección con la que se marca y se guarda (08-12: la marca de la vista no casaba con la lista).
+  const url = i.html_url ? sinEntrega(new URL(i.html_url, origin).href) : '';
   const ref = parseItemUrl(url);
   return {
     key: `${type}:${i.plannable_id}`,

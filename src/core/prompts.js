@@ -2,6 +2,7 @@
 // exactamente la misma consulta, solo cambia quién la responde.
 
 import { quizCheckPrompt } from './quizcheck.js';
+import { esExtra } from './rubrica.js';
 
 // Un system por familia (P25). El de tutor decia "que entienda, no hacerle el trabajo":
 // valia para la burbuja, pero precedia a los prompts que SI hacen el trabajo (regla rectora
@@ -410,9 +411,11 @@ function gradePrompt({ task, rubric = [], parts = [], template, document, format
     '',
     'Rubric:',
     ...rubric.flatMap((r, i) => [
-      `${i + 1}. ${clean(r.criterio)} (${r.puntos} pts)${r.detalle ? ' — ' + clean(r.detalle) : ''}`,
+      `${i + 1}. ${clean(r.criterio)} (${r.puntos} pts)${esExtra(r) ? ' [EXTRA CREDIT: optional]' : ''}${r.detalle ? ' — ' + clean(r.detalle) : ''}`,
       ...(r.niveles || []).map((n) => `   [${n.puntos}] ${n.nombre ? n.nombre + ': ' : ''}${clean(n.texto)}`)
     ]),
+    // 08-12: el crédito extra contaba como puntos perdidos ("10 de 16, para recuperar hasta 6 puntos…").
+    rubric.some(esExtra) ? 'Criteria marked [EXTRA CREDIT: optional] are bonus points on top of the task: grade them by the evidence (the no-extra-credit level when the work does not show them), but not earning them is NOT missing work. The Total counts ONLY the other criteria (sum and maximum without the extra credit), and its sentence never suggests doing the extra credit.' : '',
     '',
     ...(document ? ['THE DOCUMENT AS IT WILL BE SUBMITTED (the template with his texts inside, read as text). A paragraph starting with "→" has a first-line indent. The grader sees ONLY this document: if a section of it is still a placeholder ("Enter … here", "Paste … here"), empty, or missing his text, that part was NOT submitted and the criterion that grades it gets the lowest level, even if the text appears in the list below. Everything in the document that is not his text (labels, instructions, headings) belongs to the template: never grade its language or content.', cut(document, 9000), ''] : []),
     ...(format ? ['THE FILE\'S FORMATTING, read from the .docx itself (reliable: this is what the grader will see when opening the file; judge formatting criteria from it, not from the plain text above): ' + format, ''] : []),

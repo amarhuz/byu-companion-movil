@@ -12,6 +12,7 @@ import { currentMarkdown, translateAll } from './translate.js';
 import { icon } from '../ui/icons.js';
 import { renderEntrega } from './entrega.js';
 import { paraClaudeCode } from './encargo.js';
+import { esExtra, lineaCompleta, notaDe } from '../core/rubrica.js';
 
 // ---------- Rúbrica como lista de comprobación ----------
 
@@ -52,26 +53,34 @@ async function pintarRubrica() {
   // Cada criterio, una línea: el nombre y sus puntos; si no llega al máximo, debajo lo que falta.
   // Sus niveles, al tocarlo (antes estaban todos abiertos y la nota quedaba al fondo: 30-11).
   // Viendo la rúbrica sin calificar, abiertos.
-  const rows = rub.map((r, i) => {
+  // El crédito extra (08-12) no es algo que falte: sin color de aviso ni nota de lo que falta, y
+  // aparte, plegado bajo "Puntos extra (opcionales)".
+  const fila = (r, i) => {
     const es = S.data.rubricEs[i] || {};
     const gr = rowOfGrade(i);
+    const extra = esExtra(r);
     const levels = r.niveles || [];
     const chosen = gr ? levels.findIndex((n) => +n.puntos === +gr.got) : -1;
-    const cells = levels.map((n, k) => `<div class="lvl ${k === chosen ? (+n.puntos >= +r.puntos ? 'hit full' : 'hit') : ''}"><div class="lh"><b>${k === chosen ? '✓ ' : ''}${escapeHtml(n.nombre || '')}</b><span>${escapeHtml(n.puntos)} pts</span></div><p>${escapeHtml(es.niveles?.[k] || n.texto)}</p></div>`).join('');
-    const part = gr && gr.got < gr.max;
+    const cells = levels.map((n, k) => `<div class="lvl ${k === chosen ? (+n.puntos >= +r.puntos ? 'hit full' : extra ? 'hit extra' : 'hit') : ''}"><div class="lh"><b>${k === chosen ? '✓ ' : ''}${escapeHtml(n.nombre || '')}</b><span>${escapeHtml(n.puntos)} pts</span></div><p>${escapeHtml(es.niveles?.[k] || n.texto)}</p></div>`).join('');
+    const part = gr && gr.got < gr.max && !extra;
+    const ganado = gr && gr.got >= gr.max;
     const note = part && gr.comment ? `<p class="note">${escapeHtml(gr.comment)}</p>` : '';
-    const score = gr ? `<span class="score ${part ? 'part' : 'full'}">${gr.got} / ${gr.max}</span>` : `<span class="score">${escapeHtml(r.puntos)} pts</span>`;
+    const score = gr ? `<span class="score ${part ? 'part' : ganado ? 'full' : ''}">${gr.got} / ${gr.max}</span>` : `<span class="score">${escapeHtml(r.puntos)} pts</span>`;
     const detalle = es.detalle?.trim() ? `<p class="cd">${escapeHtml(es.detalle)}</p>` : '';
-    return `<details class="crit${gr ? (part ? ' part' : ' full') : ''}"${g ? '' : ' open'}><summary><div class="ch"><span class="ct">${gr && !part ? '✓ ' : ''}${escapeHtml(es.criterio || r.criterio)}</span>${score}</div>${note}</summary>${detalle}${cells ? `<div class="lvls">${cells}</div>` : ''}</details>`;
-  }).join('');
+    return `<details class="crit${gr ? (part ? ' part' : ganado ? ' full' : ' extra') : ''}"${g ? '' : ' open'}><summary><div class="ch"><span class="ct">${ganado ? '✓ ' : ''}${escapeHtml(es.criterio || r.criterio)}</span>${score}</div>${note}</summary>${detalle}${cells ? `<div class="lvls">${cells}</div>` : ''}</details>`;
+  };
+  const nota = notaDe(rub, g);
+  const extras = rub.map((r, i) => (esExtra(r) ? fila(r, i) : '')).join('');
+  const rows = rub.map((r, i) => (esExtra(r) ? '' : fila(r, i))).join('')
+    + (extras ? `<details class="extras"${g ? '' : ' open'}><summary>Puntos extra (opcionales)${nota ? ` · ${nota.extraGot} de ${nota.extraMax}` : ''}</summary>${extras}</details>` : '');
   // Es una estimacion de la extension, no la nota: "Estimación" lo dice (el parentesis que lo
   // explicaba sobraba, 25-09), y cuando llega la real se comparan (renderFeedback). Con todo al
   // maximo, el comentario ("Nada: está completo.") repetiria lo que dice la linea de abajo.
-  const full = g && g.total.got >= g.total.max;
+  const full = !!nota && nota.got >= nota.max;
   // La nota, arriba (Daniel, 30-11: había que bajar hasta el fondo para verla): la cifra grande y,
   // si falta algo, qué falta en una línea. Debajo, el botón de corregir; los criterios, después.
-  const total = g ? `<div class="resumen ${vieja ? 'vieja' : full ? 'full' : 'part'}"><p class="cifra"><strong>${g.total.got}</strong> de ${g.total.max}</p><p class="que">${vieja ? 'Es de la versión anterior: estímala de nuevo.' : full ? 'Todo al máximo.' : escapeHtml(g.total.comment || 'Algún criterio no llega al máximo.')}</p></div>` : '';
-  const short = g && g.rows.some((r) => r.got < r.max);
+  const total = g ? `<div class="resumen ${vieja ? 'vieja' : full ? 'full' : 'part'}"><p class="cifra"><strong>${nota.got}</strong> de ${nota.max}${nota.extraGot ? ` <span class="mas">+${nota.extraGot} extra</span>` : ''}</p><p class="que">${vieja ? 'Es de la versión anterior: estímala de nuevo.' : full ? lineaCompleta(nota) : escapeHtml(nota.comment || 'Algún criterio no llega al máximo.')}</p></div>` : '';
+  const short = g && g.rows.some((r) => r.got < r.max && !esExtra(rub[r.i]));
   // Un archivo de Excel no se corrige por campos: se vuelve a crear desde Responder.
   const canFix = !S.data.archivo;
   // Descargar y subir van después, en Entregar (entrega.js).
@@ -161,29 +170,39 @@ export async function renderFeedback() {
   // código del curso ("PS 04.06.08:"). El comentario, en párrafos y con sus enlaces tocables.
   const nombreNivel = (n) => ({ good: 'Bien', fair: 'Regular', 'not yet': 'Aún no', zero: 'Cero', excellent: 'Excelente', proficient: 'Bien' })[String(n || '').trim().toLowerCase()] || n || '';
   const limpia = (t) => String(t || '').replace(/\bPS\s*\d+(?:\.\d+)*\s*:\s*/i, '');
+  // El crédito extra que no ganó no es "perdido" (08-12): va aparte, plegado y sin color de aviso.
   const filas = (S.data.rubric || []).map((r, i) => {
     const a = fb.rubric?.[r.id];
     if (!a) return null;
     const es = S.data.rubricEs?.[i] || {};
+    const extra = esExtra(r);
     const k = (r.niveles || []).findIndex((n) => n.id === a.rating_id);
     const nivel = k >= 0 ? k : (r.niveles || []).findIndex((n) => +n.puntos === +a.points);
     const full = +a.points >= +r.puntos;
-    const que = !full && nivel >= 0 ? (es.niveles?.[nivel] || r.niveles[nivel].texto) : '';
-    const html = `<li><span class="c">${escapeHtml(limpia(es.criterio || r.criterio))}</span><span class="g ${full ? 'full' : 'part'}">${a.points ?? '–'} / ${r.puntos}${!full && nivel >= 0 ? ' · ' + escapeHtml(nombreNivel(r.niveles[nivel].nombre)) : ''}</span>${que ? `<span class="note">${escapeHtml(que)}</span>` : ''}${a.comments ? `<span class="note">${escapeHtml(a.comments)}</span>` : ''}</li>`;
-    return { full, html };
+    const que = !full && !extra && nivel >= 0 ? (es.niveles?.[nivel] || r.niveles[nivel].texto) : '';
+    const nombre = !full && !extra && nivel >= 0 ? nombreNivel(r.niveles[nivel].nombre) : '';
+    const html = `<li><span class="c">${escapeHtml(limpia(es.criterio || r.criterio))}</span><span class="g ${full ? 'full' : extra ? 'extra' : 'part'}">${a.points ?? '–'} / ${r.puntos}${nombre ? ' · ' + escapeHtml(nombre) : ''}</span>${que ? `<span class="note">${escapeHtml(que)}</span>` : ''}${a.comments ? `<span class="note">${escapeHtml(a.comments)}</span>` : ''}</li>`;
+    return { full, extra, got: +a.points || 0, max: +r.puntos || 0, html };
   }).filter(Boolean);
-  const perdidos = filas.filter((f) => !f.full);
-  const completos = filas.filter((f) => f.full);
+  const perdidos = filas.filter((f) => !f.full && !f.extra);
+  const completos = filas.filter((f) => f.full && !f.extra);
+  const extras = filas.filter((f) => f.extra);
+  const suma = (k) => extras.reduce((n, f) => n + f[k], 0);
   const rows = (perdidos.length ? `<ul class="fbr">${perdidos.map((f) => f.html).join('')}</ul>` : '')
-    + (completos.length ? `<details class="fbr-ok"${perdidos.length ? '' : ' open'}><summary>Al máximo: ${completos.length} criterio${completos.length > 1 ? 's' : ''}</summary><ul class="fbr">${completos.map((f) => f.html).join('')}</ul></details>` : '');
+    + (completos.length ? `<details class="fbr-ok"${perdidos.length ? '' : ' open'}><summary>Al máximo: ${completos.length} criterio${completos.length > 1 ? 's' : ''}</summary><ul class="fbr">${completos.map((f) => f.html).join('')}</ul></details>` : '')
+    + (extras.length ? `<details class="fbr-ok fbr-extra"><summary>Puntos extra (opcionales): ${suma('got')} de ${suma('max')}</summary><ul class="fbr">${extras.map((f) => f.html).join('')}</ul></details>` : '');
   const parrafos = (t) => String(t || '').split(/\n+/).map((s) => s.trim()).filter(Boolean)
     .map((s) => `<p>${escapeHtml(s).replace(/(https?:\/\/[^\s<]+[^\s<.,;:)])/g, '<a href="$1" target="_blank" rel="noreferrer">$1</a>')}</p>`).join('');
   const comments = fb.comments.map((c, k) => `<div class="cm"><div class="who">${escapeHtml(c.by)}${c.at ? ' · ' + new Date(c.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div>${parrafos(fb.commentsEs?.[k] || c.text)}${fb.commentsEs?.[k] ? `<details><summary>En inglés</summary>${parrafos(c.text)}</details>` : ''}</div>`).join('');
   // Calibracion: la estimacion de la extension frente a la nota real, para saber cuanto fiarse.
-  const est = S.data.grading?.total?.got != null && fb.score != null ? `<p class="que">La estimación fue ${S.data.grading.total.got}${Math.abs(S.data.grading.total.got - fb.score) <= 1 ? ': acertó' : S.data.grading.total.got > fb.score ? ': se pasó de optimista' : ': se quedó corta'}.</p>` : '';
+  // Con el extra incluido, que es como lo suma Canvas.
+  const n = notaDe(S.data.rubric, S.data.grading);
+  const estimada = n ? n.got + n.extraGot : null;
+  const est = estimada != null && fb.score != null ? `<p class="que">La estimación fue ${estimada}${Math.abs(estimada - fb.score) <= 1 ? ': acertó' : estimada > fb.score ? ': se pasó de optimista' : ': se quedó corta'}.</p>` : '';
   // La nota, grande y arriba, como la estimada (30-11).
   const full = fb.score != null && S.data.points && +fb.score >= +S.data.points;
-  box.innerHTML = `<h2>Nota del grader</h2><div class="resumen ${full ? 'full' : 'part'}"><p class="cifra"><strong>${fb.score ?? '?'}</strong>${S.data.points ? ' de ' + S.data.points : ''}</p>${est}</div>${rows}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
+  const conExtra = extras.length && suma('got') ? `<p class="que">Con ${suma('got')} de puntos extra.</p>` : '';
+  box.innerHTML = `<h2>Nota del grader</h2><div class="resumen ${full ? 'full' : 'part'}"><p class="cifra"><strong>${fb.score ?? '?'}</strong>${S.data.points ? ' de ' + S.data.points : ''}</p>${conExtra}${est}</div>${rows}${comments}<p class="orig split"><span><button id="fb-seen" class="${marks[key] ? '' : 'primary'}">${marks[key] ? '✓ Visto' : 'Marcar como visto'}</button></span><span><a class="btn" href="${escapeHtml(fb.submissionUrl)}" target="_blank" rel="noreferrer">Ver el documento con anotaciones ${icon('external')}</a></span></p>`;
   // Al momento, sin volver a pedir la nota a Canvas (07-12, Daniel: "no funciona": en el teléfono
   // repintaba la tarjeta entera pidiéndola otra vez y, si no llegaba, el botón no cambiaba).
   $('#fb-seen').addEventListener('click', async (e) => {
@@ -217,7 +236,8 @@ export async function fix(answers = '') {
   for (const b of document.querySelectorAll('#fix-go, #fix-send')) b.disabled = true;
   // Se corrige sobre el espanol (lo que Daniel revisa); si una parte solo tiene ingles, ese.
   const parts = partsForFix();
-  const rubric = (S.data.rubric || []).map((r, i) => { const row = g.rows.find((x) => x.i === i); const top = (r.niveles || []).find((n) => +n.puntos === +r.puntos); return { criterio: r.criterio, detalle: r.detalle, max: r.puntos, got: row?.got, comment: row?.comment || '', top: top ? top.texto : '' }; });
+  // El crédito extra no se "corrige": sería inventar que hizo algo opcional que no hizo (08-12).
+  const rubric = (S.data.rubric || []).map((r, i) => { if (esExtra(r)) return null; const row = g.rows.find((x) => x.i === i); const top = (r.niveles || []).find((n) => +n.puntos === +r.puntos); return { criterio: r.criterio, detalle: r.detalle, max: r.puntos, got: row?.got, comment: row?.comment || '', top: top ? top.texto : '' }; }).filter(Boolean);
   const template = (S.data.materials || []).find((m) => m.kind === 'plantilla')?.text || '';
   const settings = await getSettings();
   let text = '';
@@ -348,7 +368,8 @@ export async function grade() {
         await updateExtract(S.data.id, { grading: S.data.grading });
         renderRubric();
         // Terminado: el botón lo dice un momento, donde Daniel lo pulsó.
-        if ($('#grade-go')) flash('#grade-go', `Listo · ${total.got} de ${total.max}`);
+        const n = notaDe(S.data.rubric, S.data.grading);
+        if ($('#grade-go')) flash('#grade-go', `Listo · ${n.got} de ${n.max}`);
       },
       onError: (e) => failed('No se pudo calificar: ' + humanError(e))
     }
