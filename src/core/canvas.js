@@ -14,8 +14,8 @@ import { citaLeccion, enunciadoDe, temaEnTexto, cleanTitle, dedupeMaterials, isF
 // Los bytes de los .docx bajados al reunir material, por URL, para que la vista no los
 // vuelva a bajar al leer los campos de la plantilla (misma pestana, en memoria).
 export const fileBytes = new Map();
-import { ITEM_URL, api, apiAll, isGathering, isDevotional, parseItemUrl, absolute, when, listCourses, listTodo, listAnnouncements, listFeedback, videosOf, listConversations, getConversation, courseGrade, isTramite, isOpcional, esEncuestaExterna } from './canvas-api.js';
-export { ITEM_URL, api, isGathering, isDevotional, parseItemUrl, when, listCourses, listTodo, listAnnouncements, listFeedback, videosOf, listConversations, getConversation, courseGrade, isTramite, isOpcional };
+import { ITEM_URL, api, apiAll, isGathering, isDevotional, parseItemUrl, absolute, when, listCourses, listTodo, listAnnouncements, listFeedback, videosOf, listConversations, getConversation, courseGrade, isTramite, isOpcional, esEncuestaExterna, canvasFetch } from './canvas-api.js';
+export { ITEM_URL, api, isGathering, isDevotional, parseItemUrl, when, listCourses, listTodo, listAnnouncements, listFeedback, videosOf, listConversations, getConversation, courseGrade, isTramite, isOpcional, canvasFetch };
 
 
 const SUBMISSION = {
@@ -208,7 +208,7 @@ export async function getFeedback(origin, courseId, assignmentId) {
   // La API pierde los parrafos del comentario; la pagina de la entrega los tiene como
   // HTML (<br><br>). Se lee de ahi la version con formato y se empareja por contenido.
   try {
-    const html = await (await fetch(submissionUrl, { credentials: 'include' })).text();
+    const html = await (await canvasFetch(submissionUrl)).text();
     for (const c of fb.comments) { const rich = richComment(html, c.text); if (rich) c.text = rich; }
   } catch { /* se queda la version sin parrafos */ }
   return { human: s.grader_id > 0, submissionId: String(s.id), submissionUrl, ...fb };
@@ -430,13 +430,13 @@ export async function gatherMaterials(origin, data) {
         let body = '';
         // Un Excel enlazado es la plantilla de la tarea (25-11): se lee por dentro, como la veria Daniel.
         if (isXlsx && f.url) {
-          const r = await fetch(f.url, { credentials: 'include' });
+          const r = await canvasFetch(f.url);
           if (r.ok) { const buf = await r.arrayBuffer(); fileBytes.set(f.url, buf); body = await leerXlsx(buf).then((l) => vistaPlantilla(l).texto).catch((err) => { errors.push(`leer ${f.display_name || text}: ${err.message}`); return ''; }); }
           const sampleX = sampleRe.test(`${text} ${f.display_name || ''}`);
           return [{ kind: sampleX ? 'ejemplo' : 'plantilla', xlsx: true, title: f.display_name || text || 'Archivo', url, download: f.url || '', size: f.size || 0, text: body.slice(0, MAX_TEXT) }];
         }
         if ((isDocx || isPdf) && f.url) {
-          const r = await fetch(f.url, { credentials: 'include' });
+          const r = await canvasFetch(f.url);
           if (r.ok) { const buf = await r.arrayBuffer(); fileBytes.set(f.url, buf); body = await (isDocx ? docxToMarkdown(buf) : pdfToText(buf)).catch((err) => { errors.push(`leer ${f.display_name || text}: ${err.message}`); return ''; }); }
         }
         // Un Word o PDF enlazado como "sample" o "example" es un ejemplo ya relleno, no la

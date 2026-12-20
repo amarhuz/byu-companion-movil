@@ -5,7 +5,7 @@
 // Canvas exige en cada escritura con sesión de navegador la cabecera X-CSRF-Token con el
 // valor de la cookie _csrf_token: se lee con chrome.cookies (permiso "cookies").
 
-import { apiAll } from './canvas-api.js';
+import { apiAll, canvasFetch } from './canvas-api.js';
 import { pathKey } from './carga.js';
 
 const TTL = 864e5;
@@ -44,9 +44,8 @@ export async function moduleItemFor(origin, courseId, url) {
 export async function markDone(origin, courseId, url, done) {
   const item = await moduleItemFor(origin, courseId, url);
   if (!item) return false;
-  const r = await fetch(`${origin}/api/v1/courses/${courseId}/modules/${item.moduleId}/items/${item.itemId}/done`, {
+  const r = await canvasFetch(`${origin}/api/v1/courses/${courseId}/modules/${item.moduleId}/items/${item.itemId}/done`, {
     method: done ? 'PUT' : 'DELETE',
-    credentials: 'include',
     headers: { 'X-CSRF-Token': await csrf(origin), Accept: 'application/json' }
   });
   if (r.status === 401) throw Object.assign(new Error('La sesión de Canvas caducó: abre Canvas e inicia sesión.'), { code: 'canvas-login' });

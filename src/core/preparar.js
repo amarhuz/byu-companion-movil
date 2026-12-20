@@ -5,7 +5,7 @@
 //
 // Cada paso es idempotente: si el extracto ya lo tiene, no se rehace.
 
-import { EXTRACT_V, MAX_TEXT, api, attachPage, extractItem, fileBytes, gatherMaterials, kindOfUrl, linksOf, parseItemUrl } from './canvas.js';
+import { EXTRACT_V, MAX_TEXT, api, canvasFetch, attachPage, extractItem, fileBytes, gatherMaterials, kindOfUrl, linksOf, parseItemUrl } from './canvas.js';
 import { fetchPage } from './crawl.js';
 import { DOCX_V, FIELDS_V, docxFields, docxToMarkdown } from './docx.js';
 import { PLANTILLA_XLSX_V, leerXlsx, vistaPlantilla } from './xlsxplantilla.js';
@@ -165,7 +165,7 @@ export const templateOf = (data) => (data.materials || []).find((m) => m.kind ==
 
 export async function templateBytes(tpl) {
   if (fileBytes.has(tpl.download)) return fileBytes.get(tpl.download);
-  const r = await fetch(tpl.download, { credentials: 'include' });
+  const r = await canvasFetch(tpl.download);
   if (!r.ok) throw new Error('La plantilla respondió ' + r.status);
   const buf = await r.arrayBuffer();
   fileBytes.set(tpl.download, buf);

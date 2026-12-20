@@ -5,7 +5,7 @@
 // con las presentaciones (aquí no hay cómo armar un .pptx) y con los Excel (los armados aquí casi
 // nunca salían bien: los hacía en Claude Code o a mano). Sin IA: el encargo se arma sin modelo.
 
-import { api } from '../core/canvas.js';
+import { api, canvasFetch } from '../core/canvas.js';
 import { humanError } from '../core/errores.js';
 import { getExtract, listExtracts, updateExtract } from '../core/library.js';
 import { attachmentsOf, lessonMaterials } from '../core/materiales.js';
@@ -172,7 +172,7 @@ async function bajarArchivos(st) {
   let n = 0;
   for (const a of S.data.encargo?.archivos || []) {
     try {
-      const r = await fetch(a.url, { credentials: 'include' });
+      const r = await canvasFetch(a.url);
       if (!r.ok) throw new Error('respondió ' + r.status);
       const blob = await r.blob();
       const el = document.createElement('a');

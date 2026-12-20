@@ -4,7 +4,7 @@
 
 import { getExtract, listExtracts, updateExtract } from './library.js';
 import { componer, migrarToco, pegadoDe } from './juego.js';
-import { api } from './canvas-api.js';
+import { api, canvasFetch } from './canvas-api.js';
 import { docxToMarkdown } from './docx.js';
 import { filasXlsx, leerXlsx } from './xlsxplantilla.js';
 
@@ -36,7 +36,7 @@ export async function entregaDe(data) {
   if (s.body) partes.push(textoHtml(s.body));
   for (const a of (s.attachments || []).slice(0, 3)) {
     try {
-      const r = await fetch(a.url, { credentials: 'include' });
+      const r = await canvasFetch(a.url);
       if (!r.ok) continue;
       const t = await leerEntrega(await r.arrayBuffer(), a.filename || a.display_name || '', a['content-type'] || '');
       if (t) partes.push(`(${a.display_name || a.filename})\n${t}`);

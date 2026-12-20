@@ -4,8 +4,36 @@
 
 export const ITEM_URL = /^(https:\/\/[^/]+)\/courses\/(\d+)\/(assignments|pages|discussion_topics|quizzes)\/([^/?#]+)/;
 
+// Respaldo de la sesión (19-12, Daniel: a veces salía "La sesión de Canvas caducó"): se pide con la
+// sesión del navegador, como siempre (directo, sin intermediario); si Canvas la rechaza, se pide otra
+// vez por el puente de la nube con la llave que usa el teléfono (supabase/functions/byu-puente), que
+// se renueva sola. Si el puente tampoco puede, queda la respuesta de la sesión y su aviso de siempre.
+// En el teléfono no: ahí todo va ya por el puente (movil/plataforma.js).
+const sinSesion = (r) => r.status === 401 || (r.redirected && /\/login\b|\/saml|\/auth\b/i.test(r.url));
+const esCanvas = (url) => { try { return new URL(url).hostname.endsWith('instructure.com'); } catch { return false; } };
+export async function canvasFetch(url, init = {}) {
+  const r = await fetch(url, { credentials: 'include', ...init });
+  if (globalThis.BYU_MOVIL || !sinSesion(r) || !esCanvas(url)) return r;
+  const p = await porPuente(url, init).catch(() => null);
+  return p && !sinSesion(p) ? p : r;
+}
+async function porPuente(url, init) {
+  const { getSettings } = await import('./settings.js');
+  const s = (await getSettings()).supabase || {};
+  if (!s.url || !s.token) return null;
+  // Solo el tipo y el formato: el token de CSRF de "Mark done" no hace falta con la llave.
+  const pedidas = new Headers(init.headers || {});
+  const headers = new Headers({ 'x-memoria-token': s.token });
+  for (const k of ['content-type', 'accept']) { const v = pedidas.get(k); if (v) headers.set(k, v); }
+  const r = await fetch(`${String(s.url).replace(/\/+$/, '')}/functions/v1/byu-puente?u=${encodeURIComponent(url)}`, { method: init.method || 'GET', headers, body: init.body, signal: init.signal });
+  // La dirección final (tras redirecciones) es la del sitio, no la del puente.
+  const final = r.headers.get('x-puente-url');
+  if (final) { try { Object.defineProperty(r, 'url', { value: final }); } catch { /* sin url: no importa */ } }
+  return r;
+}
+
 export async function api(origin, path) {
-  const r = await fetch(`${origin}/api/v1${path}`, { credentials: 'include', headers: { Accept: 'application/json' } });
+  const r = await canvasFetch(`${origin}/api/v1${path}`, { headers: { Accept: 'application/json' } });
   if (r.status === 401 || r.redirected && /login|auth/.test(r.url)) throw Object.assign(new Error('La sesión de Canvas caducó: abre Canvas e inicia sesión.'), { code: 'canvas-login' });
   if (!r.ok) throw new Error(`Canvas respondió ${r.status} en ${path}`);
   return JSON.parse((await r.text()).replace(/^while\(1\);?/, ''));
@@ -16,7 +44,7 @@ export async function apiAll(origin, path, max = 6) {
   const out = [];
   let url = `${origin}/api/v1${path}`;
   for (let i = 0; i < max && url; i++) {
-    const r = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' } });
+    const r = await canvasFetch(url, { headers: { Accept: 'application/json' } });
     if (r.status === 401) throw Object.assign(new Error('La sesión de Canvas caducó: abre Canvas e inicia sesión.'), { code: 'canvas-login' });
     if (!r.ok) throw new Error(`Canvas respondió ${r.status} en ${path}`);
     out.push(...JSON.parse((await r.text()).replace(/^while\(1\);?/, '')));

@@ -7,7 +7,7 @@
 // Estado en el extracto: S.data.campos = { fields, es: { campos, tablas }, en: { campos,
 // tablas }, esAt, enOf } y S.data.delivery = { at, sig, doc, name }.
 
-import { api, fileBytes } from '../core/canvas.js';
+import { api, canvasFetch, fileBytes } from '../core/canvas.js';
 import { lessonMaterials, profesDe } from '../core/preparar.js';
 import { attachmentsOf, esXlsx, plantillaDe } from '../core/materiales.js';
 import { docxEssay, docxFields, docxFillFields, docxFormat, docxToMarkdown, pickOption } from '../core/docx.js';
@@ -63,7 +63,7 @@ export async function templateBytes(tpl, say = () => {}) {
   // Si se acaba de reunir el material en esta pestana, los bytes ya estan en memoria.
   if (fileBytes.has(tpl.download)) { templateCache.set(tpl.download, fileBytes.get(tpl.download)); return fileBytes.get(tpl.download); }
   say('Bajando la plantilla original…');
-  const r = await fetch(tpl.download, { credentials: 'include' });
+  const r = await canvasFetch(tpl.download);
   if (!r.ok) throw new Error('La plantilla respondió ' + r.status);
   const buf = await r.arrayBuffer();
   templateCache.set(tpl.download, buf);
