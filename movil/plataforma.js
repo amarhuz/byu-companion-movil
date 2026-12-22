@@ -433,7 +433,7 @@
     try { await enviar(); }
     catch (err) {
       if (err?.name !== 'NotAllowedError') return false;
-      const h = hoja(`<b>${nombre.replace(/[<>&]/g, '')}</b><p class="msg">Listo. Guárdalo en Archivos o ábrelo con Canvas Student para entregarlo.</p><div class="fila"><button class="gris cerrar">Cerrar</button><button class="ir">Guardar o enviar</button></div>`);
+      const h = hoja(`<b>${nombre.replace(/[<>&]/g, '')}</b><p class="msg">${/\.json$/i.test(nombre) ? 'Guarda la copia en una carpeta privada de Archivos.' : 'Listo. Guárdalo en Archivos o ábrelo con Canvas Student para entregarlo.'}</p><div class="fila"><button class="gris cerrar">Cerrar</button><button class="ir">Guardar o enviar</button></div>`);
       h.root.querySelector('.cerrar').addEventListener('click', h.cerrar);
       h.root.querySelector('.ir').addEventListener('click', () => { h.cerrar(); enviar(); });
     }

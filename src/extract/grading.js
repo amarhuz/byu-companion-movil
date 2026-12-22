@@ -10,6 +10,7 @@ import { lessonMaterials } from '../core/preparar.js';
 import { $, OUTLINE_KINDS, S, busy, escapeHtml, flash, idle, inline, note, openDone, render, slug } from './shared.js';
 import { currentMarkdown, translateAll } from './translate.js';
 import { icon } from '../ui/icons.js';
+import { backupBlob } from '../core/backup.js';
 import { vigentePara } from '../core/avance.js';
 import { renderSteps } from './task.js';
 import { renderEntrega } from './entrega.js';
@@ -393,12 +394,12 @@ export function wire() {
       render();
     });
   }
-  // Copiar el texto, descargar .md e imprimir / PDF se quitaron el 30-11 (Daniel): solo los usaba
-  // para traer la página aquí, y el JSON lo lleva todo. Exportar esta pagina entera (texto, Destacados, version corta, trabajo) como JSON, para
-  // revisarla fuera.
+  // Misma selección de campos que la copia por curso, también en el teléfono.
   $('#json').addEventListener('click', () => {
     const name = (S.data.title || 'extracto').replace(/[^\w\u00C0-\u017F-]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
-    const blob = new Blob([JSON.stringify({ app: 'BYU Companion', version: 1, at: new Date().toISOString(), extract: S.data }, null, 1)], { type: 'application/json' });
+    let blob;
+    try { blob = backupBlob([S.data]); }
+    catch (err) { note('No se pudo exportar. ' + err.message); return; }
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${name}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);

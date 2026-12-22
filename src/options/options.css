@@ -90,3 +90,12 @@ header .back { margin: 0 0 6px -4px; }
   .setting { grid-template-columns: 1fr; gap: 8px; }
   .setting .inline:not(:has(input)) { justify-content: flex-start; }
 }
+
+#quiz-courses .setting { grid-template-columns: minmax(0, 1fr) auto; cursor: pointer; overflow-wrap: anywhere; }
+#quiz-courses input { width: 20px; height: 20px; accent-color: var(--accent); }
+
+#backup-course { max-width: 100%; min-width: 0; font-size: max(16px, var(--fs-2)); }
+#backup-review { border-top: 1px solid var(--line-2); overflow-wrap: anywhere; }
+#backup-conflicts { max-height: 12rem; overflow: auto; padding-left: 1.4em; }
+#backup-collisions label { display: flex; align-items: baseline; gap: 8px; }
+#memoria button, #backup-course { min-height: 44px; }

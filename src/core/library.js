@@ -3,7 +3,7 @@
 // la materia prima de la memoria del curso: instrucciones, consignas y rúbricas ya limpias.
 
 const INDEX = 'library';
-const MAX = 300;
+export const MAX_PAGES = 300;
 
 const keyOf = (id) => 'extract:' + id;
 
@@ -19,6 +19,23 @@ export function sameUrl(u) {
 // El markdown sin lo que cambia en cada extraccion (la hora de "Extraído"): asi una
 // reextraccion sin cambios en Canvas no tira los Destacados ni la version corta.
 export const stableText = (md) => String(md || '').replace(/^- \*\*Extraído:\*\*.*$/m, '').trim();
+
+export function libraryEntry(data, id, at) {
+  const pick = (label) => ((data.meta || []).find(([k]) => k === label) || [])[1] || '';
+  return {
+    id,
+    title: data.title || 'Sin título',
+    kind: data.kind || '',
+    course: pick('Curso') || pick('Sitio') || data.course || '',
+    due: pick('Entrega'),
+    dueAt: data.due || '',          // ISO, para ordenar y agrupar
+    week: weekOf(data.title),       // "W02 ..." → 2
+    group: data.group || pick('Sección') || '', // secciones importadas (Resource Center)
+    order: data.order ?? null,
+    url: data.url || '',
+    at
+  };
+}
 
 export async function saveExtract(data) {
   const at = Date.now();
@@ -38,20 +55,7 @@ export async function saveExtract(data) {
     const sameContent = stableText(old.markdown) === stableText(data.markdown);
     data = { ...old, ...(sameContent ? {} : { briefing: '', briefingKind: '', short: '', materialsV: 0 }), ...data };
   }
-  const pick = (label) => ((data.meta || []).find(([k]) => k === label) || [])[1] || '';
-  const entry = {
-    id,
-    title: data.title || 'Sin título',
-    kind: data.kind || '',
-    course: pick('Curso') || pick('Sitio'),
-    due: pick('Entrega'),
-    dueAt: data.due || '',          // ISO, para ordenar y agrupar
-    week: weekOf(data.title),       // "W02 ..." → 2
-    group: data.group || pick('Sección') || '', // secciones importadas (Resource Center)
-    order: data.order ?? null,
-    url: data.url || '',
-    at
-  };
+  const entry = libraryEntry(data, id, at);
   const { [INDEX]: index = [] } = await chrome.storage.local.get(INDEX);
   // "PC 101 W03 Lesson: …" pertenece al curso PC101, en su semana, aunque venga del
   // Resource Center: va con su curso, no en el bloque transversal.
@@ -62,8 +66,8 @@ export async function saveExtract(data) {
   }
   const same = (a, b) => sameUrl(a) === sameUrl(b);
   const all = [entry, ...index.filter((e) => !same(e.url, entry.url))];
-  const keep = all.slice(0, MAX);
-  const drop = all.slice(MAX).map((e) => keyOf(e.id));
+  const keep = all.slice(0, MAX_PAGES);
+  const drop = all.slice(MAX_PAGES).map((e) => keyOf(e.id));
   // Reextraer la misma página sustituye a la anterior: la memoria no debe llenarse de copias.
   for (const old of index) if (same(old.url, entry.url) && old.id !== id) drop.push(keyOf(old.id));
   await chrome.storage.local.set({ [INDEX]: keep, [keyOf(id)]: { ...data, id, at } });

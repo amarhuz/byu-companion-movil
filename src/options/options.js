@@ -2,6 +2,8 @@ import * as tLocal from '../providers/translator-local.js';
 import * as detector from '../providers/detector-local.js';
 import * as aiLocal from '../providers/ai-local.js';
 import { getSettings, saveSettings, heavyProvider } from '../core/settings.js';
+import { backupBlob, previewBackup, readBackup } from '../core/backup.js';
+import { verificarCodigo } from '../core/conexion.js';
 import { ask, askAi } from '../core/messaging.js';
 import { siteLabel, permissionFor, sitePattern, pagePattern } from '../core/sitios.js';
 
@@ -201,63 +203,147 @@ async function downloadAll() {
   paintLocal();
 }
 
-// ---------- Copia de seguridad ----------
-
-// Todo lo guardado, menos las claves (para poder mover el archivo sin riesgo).
-async function exportMemory() {
-  const all = await chrome.storage.local.get(null);
-  const out = {};
-  for (const [k, v] of Object.entries(all)) {
-    if (k === 'settings') {
-      const s = structuredClone(v);
-      if (s.cloud) s.cloud.apiKey = '';
-      delete s.live; // la transcripcion en vivo se quito el 27-11; su key pudo quedar guardada
-      delete s.deepl;
-      out[k] = s;
-    } else out[k] = v;
+// Permiso local por sección. El nombre puede repetirse en el periodo siguiente.
+async function paintQuizCourses() {
+  if (globalThis.BYU_MOVIL) return;
+  const box = $('#quiz-courses');
+  const { courseGradeCache, quizCourses = {} } = await chrome.storage.local.get(['courseGradeCache', 'quizCourses']);
+  const courses = new Map();
+  const origin = settings.canvasOrigin;
+  if (courseGradeCache?.origin === origin && /^https:\/\/[a-z0-9.-]+\.instructure\.com$/i.test(origin)) {
+    for (const g of courseGradeCache.items || []) {
+      if (/^\d+$/.test(g.courseId)) courses.set(origin + '/courses/' + g.courseId, g.course);
+    }
   }
-  const blob = new Blob([JSON.stringify({ app: 'byu-companion', version: 1, at: new Date().toISOString(), data: out })], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `byu-companion-memoria-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  setMsg('#memoria-msg', 'Exportada.', 'ok');
+  for (const [key, entry] of Object.entries(quizCourses)) {
+    if (entry?.allowed && !courses.has(key)) courses.set(key, entry.name);
+  }
+  box.replaceChildren();
+  if (!courses.size) box.textContent = 'Abre Tareas y pulsa Actualizar para ver tus cursos.';
+  for (const [key, name] of courses) {
+    const label = document.createElement('label');
+    label.className = 'setting';
+    const text = document.createElement('span');
+    text.className = 'lab';
+    text.textContent = name;
+    const detail = document.createElement('small');
+    detail.textContent = key.replace('https://', '');
+    text.append(detail);
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = quizCourses[key]?.allowed === true;
+    input.addEventListener('change', async () => {
+      const allow = input.checked;
+      if (allow && !confirm(`¿Tu instructor autorizó la revisión con IA en ${name}?\n\nAl abrir un cuestionario con varios intentos se enviarán los enunciados de cálculo a la nube. Tus respuestas se quedan aquí.`)) {
+        input.checked = false;
+        return;
+      }
+      input.disabled = true;
+      try {
+        const { quizCourses: current = {} } = await chrome.storage.local.get('quizCourses');
+        if (allow) current[key] = { allowed: true, name, at: Date.now() };
+        else delete current[key];
+        await chrome.storage.local.set({ quizCourses: current });
+        flashSaved('quiz-settings', allow ? 'Activada' : 'Desactivada');
+      } catch {
+        input.checked = !allow;
+        flashSaved('quiz-settings', 'No se pudo guardar', true);
+      } finally { input.disabled = false; }
+    });
+    label.append(text, input);
+    box.append(label);
+  }
 }
 
-// Importar suma: lo que venga sustituye a lo que tenga la misma clave; lo demas se queda.
-// Las claves de API de este equipo no se tocan.
+// ---------- Copia de seguridad ----------
+
+let pendingImport = null;
+
+async function exportMemory() {
+  const btn = $('#btn-export');
+  const selection = $('#backup-course').value;
+  if (!selection) return;
+  btn.disabled = true;
+  try {
+    const { library = [] } = await chrome.storage.local.get('library');
+    const selected = library.filter((e) => selection === '*' || 'course:' + (e.course || '') === selection);
+    if (!selected.length) throw new Error('No hay páginas para este curso.');
+    const keys = selected.map((e) => 'extract:' + e.id);
+    const data = await chrome.storage.local.get(keys);
+    const blob = backupBlob(keys.map((k) => data[k]));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `byu-paginas-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setMsg('#memoria-msg', `Copia preparada · ${keys.length} páginas.`, 'ok');
+  } catch (err) { setMsg('#memoria-msg', err.message, 'bad'); }
+  finally { btn.disabled = !$('#backup-course').value; }
+}
+
+function closeImport() {
+  pendingImport = null;
+  $('#backup-review').hidden = true;
+  $('#backup-conflicts').replaceChildren();
+  $('#backup-replace').checked = false;
+}
+
+function updateImport() {
+  const replace = $('#backup-replace').checked;
+  const count = pendingImport.added + (replace ? pendingImport.conflicts.length : 0);
+  $('#backup-confirm').disabled = !count;
+  $('#backup-confirm').textContent = replace ? 'Importar y reemplazar' : 'Importar nuevas';
+}
+
 async function importMemory() {
   const file = $('#import-file').files[0];
   if (!file) return;
+  closeImport();
+  $('#btn-import').disabled = true;
+  setMsg('#memoria-msg', 'Comprobando la copia…');
   try {
-    const parsed = JSON.parse(await file.text());
-    const data = parsed?.app === 'byu-companion' ? parsed.data : parsed;
-    if (!data || typeof data !== 'object') throw new Error('No es una exportación de la extensión.');
-    for (const [k, v] of Object.entries(data)) {
-      if (!k.startsWith('restore-partial:')) continue;
-      const target = 'extract:' + k.slice('restore-partial:'.length);
-      const old = (await chrome.storage.local.get(target))[target] || {};
-      data[target] = { ...old, ...v };
-      delete data[k];
+    const pages = await readBackup(file);
+    pendingImport = await previewBackup(pages);
+    const { conflicts, added } = pendingImport;
+    $('#backup-summary').textContent = `Páginas nuevas · ${added}. Ya guardadas · ${conflicts.length}.`;
+    $('#backup-collisions').hidden = !conflicts.length;
+    for (const title of conflicts) {
+      const li = document.createElement('li');
+      li.textContent = title;
+      $('#backup-conflicts').append(li);
     }
-    const cur = await getSettings();
-    if (data.settings) data.settings = { ...data.settings, cloud: { ...(data.settings.cloud || {}), apiKey: cur.cloud?.apiKey || '' } };
-    await chrome.storage.local.set(data);
-    setMsg('#memoria-msg', `Importadas ${Object.keys(data).length} entradas. Recarga las pestañas de la extensión.`, 'ok');
-  } catch (err) {
-    setMsg('#memoria-msg', 'No se pudo importar: ' + (err?.message || err), 'bad');
-  }
-  $('#import-file').value = '';
+    updateImport();
+    $('#backup-review').hidden = false;
+    setMsg('#memoria-msg', '');
+    $('#backup-summary').focus();
+  } catch (err) { setMsg('#memoria-msg', err.message, 'bad'); }
+  finally { $('#btn-import').disabled = false; $('#import-file').value = ''; }
+}
+
+async function confirmImport() {
+  if (!pendingImport) return;
+  const plan = pendingImport;
+  const replace = $('#backup-replace').checked;
+  closeImport();
+  $('#btn-import').disabled = true;
+  try {
+    const count = await plan.apply(replace);
+    setMsg('#memoria-msg', `Páginas importadas · ${count}. Abre Guardado para revisarlas.`, 'ok');
+    await paintMemoria();
+  } catch (err) { setMsg('#memoria-msg', err.message, 'bad'); }
+  finally { $('#btn-import').disabled = false; }
 }
 
 async function paintMemoria() {
-  try {
-    const bytes = await chrome.storage.local.getBytesInUse(null);
-    const { library = [] } = await chrome.storage.local.get('library');
-    $('#memoria-size').textContent = `${library.length} páginas · ${(bytes / 1024 / 1024).toFixed(1)} MB en este Chrome.`;
-  } catch { /* sin datos */ }
-  const { annCache } = await chrome.storage.local.get('annCache');
+  const { library = [], annCache } = await chrome.storage.local.get(['library', 'annCache']);
+  const select = $('#backup-course');
+  const courses = new Map();
+  for (const e of library) courses.set(e.course || '', (courses.get(e.course || '') || 0) + 1);
+  const option = (label, value) => Object.assign(document.createElement('option'), { textContent: label, value });
+  select.replaceChildren(option(library.length ? 'Elige un curso' : 'Sin páginas guardadas', ''));
+  for (const [name, count] of courses) select.add(option(`${name || 'Sin curso'} · ${count}`, 'course:' + name));
+  if (library.length) select.add(option(`Todas las páginas · ${library.length}`, '*'));
+  $('#btn-export').disabled = true;
   if (annCache?.at) $('#bg-last').textContent = 'Última revisión: ' + new Date(annCache.at).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
@@ -336,12 +422,30 @@ function wireSb() {
 // El codigo para conectar la app del telefono (docs/14-movil.md): el codigo de acceso de la
 // memoria y los ajustes que el telefono necesita, nunca las claves. No se muestra: se copia.
 function wireMovil() {
+  $('#pair-mac').hidden = !!(globalThis.BYU_MOVIL || settings.supabase?.token);
+  $('#pair-connect').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    const field = $('#pair-code');
+    btn.disabled = true;
+    try {
+      const service = (await getSettings()).supabase;
+      if (service.token) throw new Error('Este Mac ya está conectado.');
+      const { token } = await verificarCodigo(field.value, service);
+      const current = (await getSettings()).supabase;
+      if (current.token || current.url !== service.url) throw new Error('Cambió la conexión. Abre Opciones de nuevo.');
+      await saveSettings({ supabase: { token } });
+      $('#pair-mac').hidden = true;
+      setMsg('#sb-msg', 'Mac conectado. Pulsa Sincronizar ahora.', 'ok');
+      paintSb();
+    } catch { setMsg('#pair-msg', 'No se pudo vincular. Comprueba la conexión y el código.', 'bad'); }
+    finally { field.value = ''; btn.disabled = false; }
+  });
   $('#btn-movil').addEventListener('click', async () => {
     const s = await getSettings();
     if (!s.supabase?.token) { setMsg('#movil-msg', 'Primero sincroniza la Memoria en la nube (Configuración).', 'bad'); return; }
     const a = { studentName: s.studentName, gatheringDay: s.gatheringDay, canvasOrigin: s.canvasOrigin, cloud: { model: s.cloud?.model } };
     const code = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ t: s.supabase.token, a }))));
-    try { await navigator.clipboard.writeText(code); setMsg('#movil-msg', 'Copiado. Pégalo en la app del teléfono.', 'ok'); }
+    try { await navigator.clipboard.writeText(code); setMsg('#movil-msg', 'Copiado. Pégalo solo en el dispositivo que vas a conectar.', 'ok'); }
     catch (err) { setMsg('#movil-msg', 'No se pudo copiar: ' + (err?.message || err), 'bad'); }
   });
 }
@@ -366,6 +470,10 @@ async function init() {
   wireSb();
   wireMovil();
   $('#btn-download').addEventListener('click', downloadAll);
+  $('#backup-course').addEventListener('change', () => { $('#btn-export').disabled = !$('#backup-course').value; });
+  $('#backup-cancel').addEventListener('click', closeImport);
+  $('#backup-replace').addEventListener('change', updateImport);
+  $('#backup-confirm').addEventListener('click', confirmImport);
   $('#btn-export').addEventListener('click', exportMemory);
   $('#btn-import').addEventListener('click', () => $('#import-file').click());
   $('#import-file').addEventListener('change', importMemory);
@@ -375,6 +483,10 @@ async function init() {
   paintMemoria();
   paintPendingHost();
   paintSitios();
+  paintQuizCourses();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes.courseGradeCache || changes.quizCourses)) paintQuizCourses();
+  });
   // Lo de Configuracion que cuesta (leer el almacen) solo cuando se abre.
   let configLoaded = false;
   $('#config').addEventListener('toggle', async () => {

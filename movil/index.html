@@ -19,7 +19,7 @@
     main { max-width: 480px; margin: 0 auto; }
     h1 { font-size: 24px; margin: 8px 0 4px; }
     p { color: var(--soft); line-height: 1.5; }
-    textarea { width: 100%; min-height: 96px; font: 14px ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-sizing: border-box; }
+    #codigo { width: 100%; min-height: 48px; font: 16px ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-sizing: border-box; }
     button { width: 100%; margin-top: 12px; padding: 14px; font-size: 16px; border-radius: 12px; }
     .msg { min-height: 1.5em; margin-top: 10px; }
     .bad { color: var(--warn); }
@@ -29,32 +29,32 @@
   <main id="conectar" hidden>
     <h1>Conectar este teléfono</h1>
     <p>En la computadora, abre Opciones de la extensión › <b>Tu plataforma en el teléfono</b> › <b>Copiar código de conexión</b>. Luego pégalo aquí (una sola vez).</p>
-    <textarea id="codigo" placeholder="Pega aquí el código" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <input type="password" id="codigo" maxlength="16384" aria-label="Código de conexión" placeholder="Pega aquí el código" autocomplete="off" autocapitalize="off" spellcheck="false" />
     <button class="primary" id="guardar">Conectar</button>
     <p class="msg" id="msg"></p>
   </main>
   <script type="module">
-    import { saveSettings } from './src/core/settings.js';
+    import { verificarCodigo } from './src/core/conexion.js';
+    import { getSettings, saveSettings } from './src/core/settings.js';
     const destino = 'src/panel/panel.html';
     if (BYU_MOVIL.conexion()) location.replace(destino);
     else document.getElementById('conectar').hidden = false;
     document.getElementById('guardar').addEventListener('click', async () => {
       const msg = document.getElementById('msg');
       msg.className = 'msg'; msg.textContent = 'Conectando…';
+      const field = document.getElementById('codigo');
+      const btn = document.getElementById('guardar');
+      btn.disabled = true;
       try {
-        // El código: base64 de { t: código de acceso, a: ajustes sin secretos }.
-        const raw = document.getElementById('codigo').value.trim().replace(/\s+/g, '');
-        const { t, a = {} } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), (c) => c.charCodeAt(0))));
-        if (!t || t.length < 24) throw new Error('El código no está completo.');
-        const s = await saveSettings({ ...a, supabase: { token: t } });
-        localStorage.setItem('byu-conexion', JSON.stringify({ url: s.supabase.url, key: s.supabase.key, token: t }));
+        const { token, prefs } = await verificarCodigo(field.value, (await getSettings()).supabase);
+        const s = await saveSettings({ ...prefs, supabase: { token } });
+        localStorage.setItem('byu-conexion', JSON.stringify({ url: s.supabase.url, key: s.supabase.key, token }));
         await BYU_MOVIL.sincronizar();
         location.replace(destino);
-      } catch (err) {
-        localStorage.removeItem('byu-conexion');
+      } catch {
         msg.className = 'msg bad';
-        msg.textContent = 'No se pudo conectar: ' + (err?.message || err);
-      }
+        msg.textContent = BYU_MOVIL.conexion() ? 'Conectado. Abre la app de nuevo para sincronizar.' : 'No se pudo conectar. Comprueba la red y el código.';
+      } finally { field.value = ''; btn.disabled = false; }
     });
   </script>
 </body>

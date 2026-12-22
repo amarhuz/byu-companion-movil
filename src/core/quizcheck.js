@@ -9,7 +9,7 @@
 // Puro: sin DOM ni Chrome.
 
 /** ¿Se puede revisar este quiz? `allowed_attempts` de Canvas: -1 = ilimitados. */
-export const permiteRevisar = (allowed) => allowed === -1 || Number(allowed) > 1;
+export const permiteRevisar = (allowed) => Number.isSafeInteger(allowed) && (allowed === -1 || allowed > 1);
 
 // ---------- La cuenta ----------
 

@@ -27,7 +27,7 @@ function headers(c, extra = {}) {
 }
 
 // El token se genera aqui y se registra una sola vez en el proyecto. Si el proyecto ya
-// tiene uno (otro equipo lo registro), hay que traerlo con la exportacion de la Memoria.
+// tiene uno (otro equipo lo registro), se usa el código de conexión en Opciones.
 async function ensureToken(c) {
   if (c.token) return c;
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -35,7 +35,7 @@ async function ensureToken(c) {
   const r = await fetch(`${c.url}/rest/v1/rpc/register_token`, { method: 'POST', headers: headers({ ...c, token }), body: JSON.stringify({ t: token }) });
   if (!r.ok) throw new Error(`Supabase respondió ${r.status} al registrar el token.`);
   const ok = await r.json();
-  if (ok !== true) throw Object.assign(new Error('Este proyecto ya tiene un token registrado desde otro equipo. Importa aquí la exportación de la Memoria de ese equipo (trae el token).'), { code: 'token-taken' });
+  if (ok !== true) throw Object.assign(new Error('Este proyecto ya tiene un token registrado desde otro equipo. Usa su código en Opciones → Conectar este Mac.'), { code: 'token-taken' });
   await saveSettings({ supabase: { token } });
   return { ...c, token };
 }

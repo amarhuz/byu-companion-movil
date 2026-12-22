@@ -67,9 +67,15 @@
         <p id="site-hint" class="hint" hidden>Para añadir uno: clic derecho en esa página › Añadir este sitio a BYU (o solo esa página).</p>
       </section>
 
+      <section id="quiz-settings" class="card solo-extension">
+        <h2>Revisión de cuestionarios <span class="saved" hidden></span></h2>
+        <p class="help">Marca solo cursos con autorización del instructor. Con varios intentos, los enunciados de cálculo se revisan en la nube al abrir el cuestionario. Tú decides qué corregir y cuándo enviar.</p>
+        <div id="quiz-courses" class="hint"></div>
+      </section>
+
       <section id="movil" class="card solo-extension">
         <h2>Tu plataforma en el teléfono</h2>
-        <p class="help">La app pide este código la primera vez: <b>amarhuz.github.io/byu-companion-movil</b>.</p>
+        <p class="help">Este código da acceso a tu memoria. Úsalo solo en tu Mac o en <b>amarhuz.github.io/byu-companion-movil</b>.</p>
         <p class="row"><button id="btn-movil" type="button" class="primary">Copiar código de conexión</button><span id="movil-msg" class="msg"></span></p>
       </section>
 
@@ -126,17 +132,44 @@
           </div>
         </section>
 
-        <section id="memoria" class="card solo-extension">
-          <h2>Copia de seguridad</h2>
+        <section class="card solo-extension" id="pair-mac" hidden>
+          <h2>Conectar este Mac</h2>
+          <p class="help">Si ya usas la extensión en otro Mac, copia allí el código de conexión. Las copias de seguridad solo recuperan tus páginas.</p>
           <div class="setting">
-            <div class="lab">Todo lo guardado<small id="memoria-size"></small></div>
+            <label class="lab" for="pair-code">Código de conexión</label>
             <span class="inline">
-              <button id="btn-export" type="button">Exportar</button>
-              <button id="btn-import" type="button">Importar…</button>
-              <input id="import-file" type="file" accept="application/json,.json" hidden />
+              <input type="password" autocomplete="off" id="pair-code" maxlength="16384" />
+              <button type="button" id="pair-connect">Conectar</button>
             </span>
           </div>
-          <p id="memoria-msg" class="msg"></p>
+          <p id="pair-msg" class="msg" role="status"></p>
+        </section>
+
+        <section id="memoria" class="card">
+          <h2>Copia de seguridad</h2>
+          <p class="help">Incluye páginas guardadas y tus respuestas. Guárdala en privado. Las claves, los permisos y la conexión quedan fuera.</p>
+          <div class="setting">
+            <label class="lab" for="backup-course">Páginas para exportar</label>
+            <select id="backup-course"></select>
+          </div>
+          <div class="row">
+            <button id="btn-export" type="button" disabled>Exportar</button>
+            <button id="btn-import" type="button">Importar…</button>
+            <input id="import-file" type="file" accept="application/json,.json" hidden />
+          </div>
+          <div id="backup-review" hidden>
+            <p id="backup-summary" tabindex="-1"></p>
+            <p class="help">Importa solo copias tuyas. Los cambios se sincronizan si tienes la memoria conectada.</p>
+            <div id="backup-collisions" hidden>
+              <ul id="backup-conflicts"></ul>
+              <label><input type="checkbox" id="backup-replace" /> Reemplazar también las páginas de la lista y sus borradores</label>
+            </div>
+            <div class="row">
+              <button type="button" id="backup-confirm" class="primary">Importar nuevas</button>
+              <button type="button" id="backup-cancel">Cancelar</button>
+            </div>
+          </div>
+          <p id="memoria-msg" class="msg" role="status"></p>
         </section>
 
         <section id="modelos" class="card solo-extension">
