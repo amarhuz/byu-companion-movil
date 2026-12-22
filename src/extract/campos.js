@@ -14,7 +14,7 @@ import { docxEssay, docxFields, docxFillFields, docxFormat, docxToMarkdown, pick
 import { aplicarDados, aplicarPegados, componer, conocidosDe, faltaPegar, traducirIds } from '../core/juego.js';
 import { humanError } from '../core/errores.js';
 import { updateExtract } from '../core/library.js';
-import { esHash } from '../core/avance.js';
+import { esHash, entregaVigente, inglesVigente } from '../core/avance.js';
 import { aiCalls, askAi } from '../core/messaging.js';
 import { parseJson } from '../core/prompts.js';
 import { getSettings, heavyProvider, saveSettings } from '../core/settings.js';
@@ -26,15 +26,13 @@ import { icon } from '../ui/icons.js';
 import { renderEntrega } from './entrega.js';
 
 const templateCache = new Map();
-const bytesCache = new Map();
+let documentoEnMemoria = null;
 
 function template() { return (S.data.materials || []).find((m) => m.kind === 'plantilla' && m.download && !esXlsx(m)) || null; }
 export const templateOf = template;
 export function hasTemplate() { return !!template(); }
 // Sin plantilla pero la tarea pide subir un Word (un ensayo): la extensión lo arma con el formato del curso.
 const wordFile = () => !template() && /\.docx?\b|Microsoft Word|Word document/i.test(S.data.markdown || '');
-// ¿Lo que se entrega es un Word (con plantilla o armado) o texto para pegar? Lo usan los botones.
-export const deliversWord = () => !S.data.campos?.noSlots && (!!template() || wordFile());
 
 // Los términos del curso (lo que las lecciones ponen en negrita: "Deceit", "Thesis Statement"),
 // para que la traducción use su nombre exacto (el 25-09 salió "Deception" por "Deceit"). Fuera
@@ -70,8 +68,8 @@ export async function templateBytes(tpl, say = () => {}) {
   return buf;
 }
 
-export function enFresh() { const c = S.data.campos; return !!(c?.en && c.enOf === esHash(c.es)); }
-export function deliveryFresh() { if (S.data.archivo) return true; const c = S.data.campos; return !!(S.data.delivery && c?.en && S.data.delivery.sig === esHash(c.en) && enFresh()); }
+const enFresh = () => inglesVigente(S.data);
+export const deliveryFresh = () => entregaVigente(S.data);
 
 // Lo que Daniel dijo: sus respuestas a las preguntas (y lo del circuito anterior, si hay).
 const context = () => answersForFill();
@@ -251,6 +249,7 @@ export async function translateCampos(all = false) {
     readForm();
     const missing = Object.values(c.es.campos).filter((v) => /\[falta:/i.test(v)).length + Object.values(c.es.tablas).flat(2).filter((v) => /\[falta:/i.test(v)).length;
     if (missing) { if (st) st.textContent = `Hay ${missing} hueco${missing > 1 ? 's' : ''} marcado${missing > 1 ? 's' : ''} "[falta: …]": complétalo antes de traducir.`; for (const b of document.querySelectorAll('#cam-redo')) b.disabled = false; return; }
+    const origen = esHash(c.es);
     say('Traduciendo…');
     const settings = await getSettings();
     // Solo se traduce lo que cambio desde la ultima traduccion (P10): tras corregir un
@@ -277,14 +276,21 @@ export async function translateCampos(all = false) {
         else if (got.campos[f.id] || !(c.es.campos[f.id] || '').trim()) en.campos[f.id] = got.campos[f.id] || '';
       }
     };
+    // Un campo que cambió no puede suplirse con su traducción anterior.
+    for (const f of todo) delete (f.type === 'table' ? en.tablas : en.campos)[f.id];
     await translate(todo);
     // Cobertura: lo que vino vacio teniendo texto en espanol se vuelve a pedir una vez.
-    const faltan = todo.filter((f) => f.type === 'table' ? (c.es.tablas[f.id] || []).length && !(en.tablas[f.id] || []).length : (c.es.campos[f.id] || '').trim() && !(en.campos[f.id] || '').trim());
+    const pendientes = () => todo.filter((f) => f.type === 'table' ? (c.es.tablas[f.id] || []).length && !(en.tablas[f.id] || []).length : (c.es.campos[f.id] || '').trim() && !(en.campos[f.id] || '').trim());
+    const faltan = pendientes();
     if (faltan.length) { say(`Completando ${faltan.length} campo${faltan.length > 1 ? 's' : ''}…`); await translate(faltan); }
+    if (pendientes().length) throw new Error('Faltan campos en inglés. Inténtalo otra vez.');
+    const doc = await buildDoc({ ...c, en }, say);
+    if (c !== S.data.campos || origen !== esHash(c.es)) throw new Error('Cambió el texto. Vuelve a traducir los cambios.');
     c.en = en;
-    c.enSrc = { campos: { ...c.es.campos }, tablas: JSON.parse(JSON.stringify(c.es.tablas)) };
-    c.enOf = esHash(c.es);
-    await buildDoc(say);
+    c.enSrc = structuredClone(c.es);
+    c.enOf = origen;
+    S.data.delivery = doc.delivery;
+    documentoEnMemoria = doc;
     await updateExtract(S.data.id, { campos: c, delivery: S.data.delivery });
     idle(btn);
     renderCampos();
@@ -306,13 +312,13 @@ export function shortName(full) {
   return t.join(' ');
 }
 
-async function buildDoc(say = () => {}) {
-  const c = S.data.campos;
+async function buildDoc(c, say) {
   const tpl = template();
   // La plantilla pide el nombre en el archivo: "Daniel Molina - W03 Application Activity….docx".
   const who = shortName((await getSettings()).studentName);
   const clean = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
   const name = `${who ? who + ' - ' : ''}${clean(S.data.title || 'entrega').slice(0, 70)}.docx`;
+  let bytes;
   if (wordFile() && !c.noSlots) {
     // Encabezado (sus cuatro líneas), título y párrafos: cada campo en su sitio, en el orden del documento.
     // 13-10: sin plantilla, el modelo define los campos a su manera ("Encabezado" en bloque, o uno
@@ -324,46 +330,53 @@ async function buildDoc(say = () => {}) {
     const title = c.fields.find(isTitle);
     const paragraphs = c.fields.filter((f) => !heads.includes(f) && f !== title && f.type !== 'table').flatMap((f) => text(f).split(/\n\s*\n/)).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
     say('Armando el documento…');
-    const bytes = await docxEssay({ header: heads.flatMap((f) => text(f).split('\n')).map((l) => l.trim()).filter(Boolean), title: title ? text(title) : '', paragraphs });
-    bytesCache.set(S.data.id, bytes);
-    const doc = await docxToMarkdown(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { marks: true });
-    S.data.delivery = { at: Date.now(), sig: esHash(c.en), doc, name, format: await docxFormat(bytes).catch(() => '') };
-    return bytes;
-  }
-  if (!tpl || c.noSlots) {
+    bytes = await docxEssay({ header: heads.flatMap((f) => text(f).split('\n')).map((l) => l.trim()).filter(Boolean), title: title ? text(title) : '', paragraphs });
+  } else if (!tpl || c.noSlots) {
     const doc = c.fields.map((f) => c.en.campos[f.id] || '').join('\n\n').trim();
-    S.data.delivery = { at: Date.now(), sig: esHash(c.en), doc, name: '' };
-    return null;
+    if (!doc) throw new Error('Falta texto para copiar.');
+    return { bytes: null, delivery: { at: Date.now(), sig: esHash(c.en), doc, name: '' } };
+  } else {
+    say('Armando el documento…');
+    const buf = await templateBytes(tpl, say);
+    bytes = await docxFillFields(buf, { ...c.en.campos, ...c.en.tablas }, c.fields);
   }
-  say('Armando el documento…');
-  const buf = await templateBytes(tpl, say);
-  const values = { ...c.en.campos, ...c.en.tablas };
-  const bytes = await docxFillFields(buf, values, c.fields);
-  bytesCache.set(S.data.id, bytes);
   const doc = await docxToMarkdown(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { marks: true });
-  S.data.delivery = { at: Date.now(), sig: esHash(c.en), doc, name, format: await docxFormat(bytes).catch(() => '') };
-  return bytes;
+  const format = await docxFormat(bytes).catch(() => '');
+  return { bytes, delivery: { at: Date.now(), sig: esHash(c.en), doc, name, format } };
 }
 
 export async function downloadDoc() {
   if (S.data.archivo) return downloadXlsx();
+  const delivery = S.data.delivery;
+  if (!deliveryFresh()) return;
   const btn = $('#cam-dl'); const st = $('#ent-st') || $('#cam-st');
   const say = (t) => busy(btn, t);
   try {
-    let bytes = bytesCache.get(S.data.id);
-    if (!bytes) bytes = await buildDoc(say);
-    if (!bytes) { await navigator.clipboard.writeText(S.data.delivery?.doc || ''); say('Copiado: pégalo en Canvas.'); return; }
-    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = S.data.delivery.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    S.data.filled = { name: S.data.delivery.name, at: Date.now(), calls: (S.data.filled?.calls || 0) + aiCalls.n };
+    if (!delivery.name) {
+      if (!delivery.doc?.trim()) throw new Error('Falta texto para copiar.');
+      await navigator.clipboard.writeText(delivery.doc);
+    } else {
+      // Al reabrir, reconstruir los bytes sin cambiar la fecha que identifica la versión.
+      let bytes = documentoEnMemoria?.delivery === delivery && documentoEnMemoria.bytes;
+      if (!bytes) {
+        const doc = await buildDoc(S.data.campos, say);
+        if (!doc.bytes || doc.delivery.doc !== delivery.doc) throw new Error('El documento cambió. Traduce de nuevo antes de descargar.');
+        bytes = doc.bytes;
+      }
+      if (delivery !== S.data.delivery || !deliveryFresh()) return;
+      const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = delivery.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+    if (delivery !== S.data.delivery || !deliveryFresh()) return;
+    S.data.filled = { name: delivery.name, sourceAt: delivery.at, at: Date.now(), calls: (S.data.filled?.calls || 0) + aiCalls.n };
     aiCalls.n = 0;
     await updateExtract(S.data.id, { filled: S.data.filled });
-    idle(btn);
-    renderCampos();
     renderRubric();
-  } catch (err) { idle(btn); if (st) st.textContent = 'No se pudo descargar: ' + humanError(err); }
+  } catch (err) {
+    if (st) st.textContent = (delivery.name ? 'No se pudo descargar: ' : 'No se pudo copiar: ') + humanError(err);
+  } finally { idle(btn); }
 }
 
 // ---------- La tarjeta ----------
@@ -407,19 +420,22 @@ async function editarCampo(field) {
 
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => { readForm(); await updateExtract(S.data.id, { campos: S.data.campos }); paintStatus(); }, 500);
+  const antes = deliveryFresh();
+  readForm();
+  if (antes !== deliveryFresh()) paintStatus();
+  saveTimer = setTimeout(() => updateExtract(S.data.id, { campos: S.data.campos }), 500);
 }
 
 function paintStatus() {
   // La rubrica depende de si el entregable esta al dia: se repinta con cada cambio.
   renderRubric();
-  const b = $('#cam-tr'); const s = $('#cam-en');
+  const b = $('#cam-tr'); const s = $('#cam-st');
   if (!b) return;
-  const fresh = enFresh();
+  const fresh = deliveryFresh();
   b.textContent = fresh ? 'Traducir de nuevo' : S.data.campos.en ? 'Traducir los cambios' : 'Traducir al inglés';
   b.classList.toggle('primary', !fresh);
   b.classList.toggle('ghost', fresh);
-  if (s) s.hidden = !fresh;
+  if (s) s.textContent = fresh ? 'Listo en inglés' : '';
 }
 
 // ---------- El entregable como documento (teléfono, docs/16 Fase 2) ----------
@@ -483,7 +499,7 @@ export function camposHtml() {
   // El chat: instrucciones al asistente sobre los campos; puede preguntar y aplica cambios.
   const chat = (c.chat || []).slice(-8).map((m) => `<p class="${m.role}">${escapeHtml(m.text)}</p>`).join('');
   const chatBox = `<div class="chat"><div class="log" id="cam-log">${chat}</div><div class="ask"><textarea id="cam-msg" placeholder="Dile algo sobre el entregable: qué cambiar, qué no entendió…"></textarea><button id="cam-send">Enviar</button><button id="cam-undo" title="Deshacer el último cambio del asistente" ${c.undo?.length ? '' : 'disabled'}>Deshacer</button></div><span class="hint" id="cam-chat-st"></span></div>`;
-  const fresh = enFresh();
+  const fresh = deliveryFresh();
   const when = S.data.delivery ? new Date(S.data.delivery.at).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }) : '';
   // Aquí se revisa y se traduce; descargar y subir van después de la nota, en Entregar (entrega.js).
   // Traducir también arma el Word (lo que se calificará y se bajará): eso no hace falta decirlo.

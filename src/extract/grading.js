@@ -10,6 +10,8 @@ import { lessonMaterials } from '../core/preparar.js';
 import { $, OUTLINE_KINDS, S, busy, escapeHtml, flash, idle, inline, note, openDone, render, slug } from './shared.js';
 import { currentMarkdown, translateAll } from './translate.js';
 import { icon } from '../ui/icons.js';
+import { vigentePara } from '../core/avance.js';
+import { renderSteps } from './task.js';
 import { renderEntrega } from './entrega.js';
 import { paraClaudeCode } from './encargo.js';
 import { esExtra, lineaCompleta, notaDe } from '../core/rubrica.js';
@@ -21,7 +23,7 @@ import { esExtra, lineaCompleta, notaDe } from '../core/rubrica.js';
 // que falta. Sin casillas manuales: la nota la pone la calificacion.
 // Tras la nota va Entregar (entrega.js): se repinta con ella, porque cambia con lo mismo.
 export async function renderRubric() {
-  try { await pintarRubrica(); } finally { renderEntrega(); }
+  try { await pintarRubrica(); } finally { renderEntrega(); renderSteps(); }
 }
 
 async function pintarRubrica() {
@@ -39,7 +41,7 @@ async function pintarRubrica() {
   const ready = deliveryFresh();
   const why = !ready ? (S.data.delivery ? 'Cambiaste texto: vuelve a traducir el entregable para calificarlo.' : S.data.preguntas?.modo === 'archivo' ? 'Cuando crees el archivo, aquí se califica.' : 'Cuando traduzcas el entregable, aquí se califica.') : '';
   // Corregido y traducido después de estimarla: la nota es de la versión de antes.
-  const vieja = !!g && ready && (g.at || 0) < (S.data.archivo?.at || S.data.delivery?.at || 0);
+  const vieja = !!g && !vigentePara(S.data, g);
   const gradeBtn = canGrade ? `<button class="${g && !vieja ? 'act' : 'primary'}" id="grade-go" ${ready ? '' : 'disabled'}>${g ? 'Estimar de nuevo' : 'Estimar la nota'}</button>` : '';
   // Si la rubrica se abrio "para verla", se puede volver a plegar.
   const hideBtn = canGrade && !g && renderRubric.peek ? '<button class="ghost" id="rub-hide">Ocultar la rúbrica</button>' : '';
@@ -79,7 +81,7 @@ async function pintarRubrica() {
   const full = !!nota && nota.got >= nota.max;
   // La nota, arriba (Daniel, 30-11: había que bajar hasta el fondo para verla): la cifra grande y,
   // si falta algo, qué falta en una línea. Debajo, el botón de corregir; los criterios, después.
-  const total = g ? `<div class="resumen ${vieja ? 'vieja' : full ? 'full' : 'part'}"><p class="cifra"><strong>${nota.got}</strong> de ${nota.max}${nota.extraGot ? ` <span class="mas">+${nota.extraGot} extra</span>` : ''}</p><p class="que">${vieja ? 'Es de la versión anterior: estímala de nuevo.' : full ? lineaCompleta(nota) : escapeHtml(nota.comment || 'Algún criterio no llega al máximo.')}</p></div>` : '';
+  const total = g ? `<div class="resumen ${vieja ? 'vieja' : full ? 'full' : 'part'}"><p class="cifra"><strong>${nota.got}</strong> de ${nota.max}${nota.extraGot ? ` <span class="mas">+${nota.extraGot} extra</span>` : ''}</p><p class="que">${vieja ? (ready ? 'Versión anterior. Estima de nuevo.' : 'Estimación de la versión anterior.') : full ? lineaCompleta(nota) : escapeHtml(nota.comment || 'Algún criterio no llega al máximo.')}</p></div>` : '';
   const short = g && g.rows.some((r) => r.got < r.max && !esExtra(rub[r.i]));
   // Un archivo de Excel no se corrige por campos: se vuelve a crear desde Responder.
   const canFix = !S.data.archivo;
@@ -196,7 +198,7 @@ export async function renderFeedback() {
   const comments = fb.comments.map((c, k) => `<div class="cm"><div class="who">${escapeHtml(c.by)}${c.at ? ' · ' + new Date(c.at).toLocaleDateString('es', { day: 'numeric', month: 'short' }) : ''}</div>${parrafos(fb.commentsEs?.[k] || c.text)}${fb.commentsEs?.[k] ? `<details><summary>En inglés</summary>${parrafos(c.text)}</details>` : ''}</div>`).join('');
   // Calibracion: la estimacion de la extension frente a la nota real, para saber cuanto fiarse.
   // Con el extra incluido, que es como lo suma Canvas.
-  const n = notaDe(S.data.rubric, S.data.grading);
+  const n = vigentePara(S.data, S.data.grading) ? notaDe(S.data.rubric, S.data.grading) : null;
   const estimada = n ? n.got + n.extraGot : null;
   const est = estimada != null && fb.score != null ? `<p class="que">La estimación fue ${estimada}${Math.abs(estimada - fb.score) <= 1 ? ': acertó' : estimada > fb.score ? ': se pasó de optimista' : ': se quedó corta'}.</p>` : '';
   // La nota, grande y arriba, como la estimada (30-11).
@@ -228,7 +230,7 @@ export function fixHtml() {
 
 export async function fix(answers = '') {
   const g = S.data.grading;
-  if (!g || !S.data.campos?.es) return;
+  if (!vigentePara(S.data, g) || !S.data.campos?.es) return;
   // El aviso, junto al botón que se pulsó (abajo), no arriba del todo.
   const st = $('#fix-st') || $('#grade-st');
   st.hidden = false; st.textContent = 'Corrigiendo según la rúbrica…';
@@ -247,6 +249,7 @@ export async function fix(answers = '') {
       onChunk: (t) => { text += t; },
       onDone: async (r) => {
         text = (r?.text ?? text).trim();
+        if (S.data.grading !== g || !vigentePara(S.data, g)) { renderRubric(); return; }
         const questions = [];
         const fixed = {};
         const changes = {};
@@ -327,6 +330,7 @@ export async function estimarSolo() {
 export async function grade() {
   // Solo se califica lo actual: si cambio el espanol o el archivo, primero hay que traducir.
   if (!deliveryFresh()) { note(S.data.delivery ? 'Cambiaste texto: traduce de nuevo antes de calificar.' : 'Traduce el entregable antes de calificar.'); renderRubric(); return; }
+  const version = S.data.archivo || S.data.delivery;
   const parts = partsForGrading();
   if (!parts.length) { note('Traduce el entregable antes de calificar.'); return; }
   // El avance, en el propio botón (el aviso de abajo quedaba fuera de la pantalla, 25-09).
@@ -364,7 +368,8 @@ export async function grade() {
         }
         if (!rows.length) { failed('No entendí la calificación. Respuesta: ' + text.slice(0, 200)); return; }
         if (!total.max) total = { got: rows.reduce((n, r) => n + r.got, 0), max: rows.reduce((n, r) => n + r.max, 0), comment: '' };
-        S.data.grading = { rows, total, at: Date.now() };
+        if (version !== (S.data.archivo || S.data.delivery) || !deliveryFresh()) return;
+        S.data.grading = { rows, total, sourceAt: version.at, at: Date.now() };
         await updateExtract(S.data.id, { grading: S.data.grading });
         renderRubric();
         // Terminado: el botón lo dice un momento, donde Daniel lo pulsó.

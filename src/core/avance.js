@@ -8,11 +8,51 @@
 // Lo que se tradujo corresponde al español de ahora (la misma huella que usa el entregable).
 export const esHash = (c) => JSON.stringify([c?.campos || {}, c?.tablas || {}]);
 
+export function inglesVigente(data) {
+  const c = data?.campos;
+  return !!(c?.es && c.en && c.enOf === esHash(c.es));
+}
+
+export function respuestasExcel(data) {
+  return (data.preguntas?.lista || []).map((p) => ({
+    name: p.texto, text: (data.respuestas?.[p.id] || '').trim() || p.sugerencia
+  })).filter((a) => a.text);
+}
+
+// La traducción, el documento, la estimación y la copia son pasos distintos.
+// La fecha de creación identifica la versión incluso si se reutiliza el nombre.
+export function entregaVigente(data) {
+  if (!data || data.encargo) return false;
+  if (data.archivo) return !data.archivo.de || data.archivo.de === JSON.stringify(respuestasExcel(data));
+  return !!(data.delivery && inglesVigente(data) && data.delivery.sig === esHash(data.campos.en));
+}
+
+export function vigentePara(data, registro) {
+  if (!registro || !entregaVigente(data)) return false;
+  const version = (data.archivo || data.delivery).at;
+  if (!Number.isFinite(version) || version <= 0) return false;
+  // Registros anteriores a sourceAt: sin fechas fiables, volver a descargar o estimar.
+  return registro.sourceAt != null ? registro.sourceAt === version
+    : Number.isFinite(registro.at) && registro.at >= version;
+}
+
+export function estadoEntregable(data) {
+  if (data?.encargo) return 'Continuar en el Mac';
+  if (entregaVigente(data)) {
+    const texto = !data.archivo && !data.delivery.name;
+    if (vigentePara(data, data.filled)) return texto ? (data.campos.noSlots ? 'Pegar en Word' : 'Pegar en Canvas') : 'Lista para subir';
+    return texto ? 'Copiar texto' : 'Descargar archivo';
+  }
+  if (data?.archivo) return 'Actualizar archivo';
+  if (data?.campos?.en) return 'Traducir los cambios';
+  if (data?.campos?.es) return 'Revisar borrador';
+  return '';
+}
+
 export function avanceDe(extract) {
   if (!extract || !['Tarea', 'Discusión'].includes(extract.kind)) return 0;
-  // Tarea de archivo (Excel): preguntas leidas 30 %, archivo creado 90 % ("Lista para subir", como
-  // un Word traducido; antes 80 %: se quedaba en "En progreso"), descargado 100 %.
-  if (extract.preguntas?.modo === 'archivo') return extract.filled ? 1 : extract.archivo ? 0.9 : 0.3;
+  if (extract.encargo) return 0.8;
+  if (extract.preguntas?.modo === 'archivo') return vigentePara(extract, extract.filled) ? 1 : entregaVigente(extract) ? 0.9 : 0.3;
   const q = extract.preguntas?.lista || [];
   const r = extract.respuestas || {};
   if (!q.length) return extract.briefing ? 0.05 : 0;
@@ -20,14 +60,10 @@ export function avanceDe(extract) {
   // que cuenta es si ya jugo (a medias) o pulso Escribir (hecho).
   const juego = extract.preguntas?.modo === 'juego';
   // Escribir que no llega a escribir (le faltaba algo) no cuenta como respondido.
-  // Con el encargo para Claude Code preparado (presentación o Excel, 02-12), Responder está hecho:
-  // aceptar las opciones tal como vienen también vale.
-  const answered = juego ? (extract.campos?.es || extract.encargo ? 1 : extract.juego?.toques || extract.juego?.medida ? 0.5 : 0) : extract.encargo ? 1 : q.filter((p) => String(r[p.id] || '').trim()).length / q.length;
+  const answered = juego ? (extract.campos?.es ? 1 : extract.juego?.toques || extract.juego?.medida ? 0.5 : 0) : q.filter((p) => String(r[p.id] || '').trim()).length / q.length;
   let f = 0.1 + 0.6 * answered;
-  if (extract.encargo) return 0.8; // "Encargo listo": lo que queda (el archivo) se hace en Claude Code
   if (extract.campos?.es) f += 0.1;
-  // Traducido cuenta solo si es el español de ahora: si cambió, falta traducir (no "Lista para subir").
-  if (extract.campos?.en && extract.campos.enOf === esHash(extract.campos.es)) f += 0.1;
-  if (extract.filled) f += 0.1;
+  if (inglesVigente(extract)) f += 0.1;
+  if (vigentePara(extract, extract.filled)) f += 0.1;
   return Math.min(1, Math.round(f * 100) / 100);
 }

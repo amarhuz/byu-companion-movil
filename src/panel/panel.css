@@ -73,16 +73,13 @@
 .grade { font-size: var(--fs-2); color: var(--soft); background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-3); box-shadow: var(--shadow); padding: 12px 14px; }
 .grade .gh { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .grade .gh b { color: var(--ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.grade .now { color: var(--ok); font-weight: 700; font-size: var(--fs-4); }
-.grade .now.low { color: var(--amber); }
-.grade .letter { color: var(--soft); }
-.grade .track { position: relative; height: 5px; background: var(--fill); border-radius: 999px; overflow: visible; }
-.grade .fill { height: 100%; background: var(--ok); border-radius: 999px; }
-.grade .fill.low { background: var(--amber); }
-.grade .mark { position: absolute; top: -3px; width: 1.5px; height: 11px; background: var(--ink); opacity: .45; }
-.grade .ms { margin-top: 8px; font-size: var(--fs-1); line-height: 1.5; }
-.grade .ms .ok { color: var(--ok); font-weight: 600; }
-.grade .ms .bad { color: var(--warn); font-weight: 600; }
+.grade .now { color: var(--ink); font-weight: 700; font-size: var(--fs-4); }
+.grade .goal summary { cursor: pointer; color: var(--accent); width: fit-content; padding: 5px 0; }
+.grade .goal form, .grade .goal label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.grade .goal form { margin-top: 8px; }
+.grade .goal input { font-size: max(16px, 1rem); width: 5em; min-height: 40px; }
+.grade .ms { margin-top: 6px; font-size: var(--fs-1); line-height: 1.5; }
+
 
 /* ---------- Teléfono (docs/16-auditoria-ux-movil.md) ---------- */
 .titulo { font-size: 2rem; line-height: 1.12; font-weight: 700; letter-spacing: .005em; margin: 0 16px 2px; }

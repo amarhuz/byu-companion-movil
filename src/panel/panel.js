@@ -9,7 +9,7 @@ import { humanError } from '../core/errores.js';
 import { todoSnapshot, listAnnouncements, listFeedback, listConversations, listCourses, courseGrade, isDelivered, parseItemUrl, sinEntrega } from '../core/canvas-api.js';
 import { api, extractItem, isTramite, isOpcional } from '../core/canvas.js';
 import { saveExtract, listExtracts, getExtract, sameUrl, updateExtract } from '../core/library.js';
-import { avanceDe } from '../core/avance.js';
+import { avanceDe, estadoEntregable } from '../core/avance.js';
 import { moduleOrder, pathKey } from '../core/carga.js';
 import { sortWork, dayStart, plazo, proximoCambio } from '../core/orden.js';
 import { prepararCola, olvidarGenerado } from '../core/preparar.js';
@@ -35,6 +35,8 @@ let anns = [];          // anuncios de la instructora, los mas nuevos primero
 let showOldAnns = false; // los avisos ya vistos, plegados al final
 let grades = [];        // calificaciones con comentario del grader
 let inbox = [];         // mensajes de la bandeja de Canvas
+let goals = {};
+let notasGuardadas = true;
 let courseGrades = [];  // nota actual por curso
 let tab = 'tareas';     // 'tareas' | 'avisos'; se recuerda la ultima
 
@@ -67,7 +69,7 @@ async function init() {
       .catch((err) => { prepProgress = ''; paintStamp(); note('No se pudo rehacer la semana: ' + humanError(err)); });
   });
   $('#open-options').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
-  const { todoCache, annCache, gradeCache, inboxCache, courseGradeCache, panelTab } = await chrome.storage.local.get(['todoCache', 'annCache', 'gradeCache', 'inboxCache', 'courseGradeCache', 'panelTab']);
+  const { todoCache, annCache, gradeCache, inboxCache, courseGradeCache, courseGoals, panelTab } = await chrome.storage.local.get(['todoCache', 'annCache', 'gradeCache', 'inboxCache', 'courseGradeCache', 'courseGoals', 'panelTab']);
   // La vista: la del enlace (#avisos, al volver de un aviso), o la última que se usó.
   tab = location.hash === '#avisos' ? 'avisos' : location.hash === '#tareas' ? 'tareas' : panelTab === 'avisos' ? 'avisos' : 'tareas';
   for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => {
@@ -80,7 +82,11 @@ async function init() {
   if (annCache?.items) anns = annCache.items;
   if (gradeCache?.items) grades = gradeCache.items;
   if (inboxCache?.items) inbox = inboxCache.items;
-  if (courseGradeCache?.items) courseGrades = courseGradeCache.items;
+  goals = courseGoals || {};
+  if (courseGradeCache?.items && courseGradeCache.origin === origin) {
+    courseGrades = courseGradeCache.items;
+    notasGuardadas = courseGradeCache.stale || needsRefresh(courseGradeCache);
+  }
   if (Array.isArray(todoCache?.items)) {
     todoState = todoCache;
     items = todoCache.items;
@@ -125,7 +131,7 @@ async function init() {
   // siempre lee). Así abrir y cerrar Qué toca no cuesta 18 peticiones cada vez.
   // El modelo de la nube: si hay uno más nuevo de su familia, se avisa arriba de Tareas.
   ask('model-check').then((m) => { if (m?.newer && m.newer !== m.dismissed) { modelUpdate = m; render(); } }).catch(() => {});
-  if (needsRefresh(todoState)) await refresh();
+  if (needsRefresh(todoState) || courseGradeCache?.origin !== origin) await refresh();
   else prepararSemana();
 }
 
@@ -167,14 +173,16 @@ async function refresh() {
       listAnnouncements(origin, { courses: cs || undefined }),
       listFeedback(origin, cs || undefined),
       listConversations(origin),
-      cs ? Promise.all(cs.map((c) => courseGrade(origin, c))) : Promise.reject(new Error('sin cursos'))
+      cs ? Promise.all(cs.map((c) => courseGrade(origin, c, goals[goalKey(c.id)]))) : Promise.reject(new Error('sin cursos'))
     ]);
     if (todo.status === 'rejected') throw todo.reason;
     const put = { todoCache: todo.value };
     if (a.status === 'fulfilled') { anns = a.value; put.annCache = { at, items: anns }; } else console.warn('[BYU Companion] anuncios:', a.reason?.message);
     if (g.status === 'fulfilled') { grades = g.value; put.gradeCache = { at, items: grades }; } else console.warn('[BYU Companion] calificaciones:', g.reason?.message);
     if (m.status === 'fulfilled') { inbox = m.value; put.inboxCache = { at, items: inbox }; } else console.warn('[BYU Companion] mensajes:', m.reason?.message);
-    if (cg.status === 'fulfilled') { courseGrades = cg.value; put.courseGradeCache = { at, items: courseGrades }; } else console.warn('[BYU Companion] nota del curso:', cg.reason?.message);
+    notasGuardadas = cg.status !== 'fulfilled';
+    if (!notasGuardadas) courseGrades = cg.value;
+    put.courseGradeCache = { origin, at, items: courseGrades, stale: notasGuardadas };
     await chrome.storage.local.set(put);
     todoState = todo.value;
     items = todoState.items;
@@ -185,6 +193,7 @@ async function refresh() {
     if (!todoState.partial) prepararSemana();
   } catch (err) {
     refreshFailed = true;
+    notasGuardadas = true;
     paintStamp();
     render();
     if (err.code === 'canvas-login' && globalThis.BYU_MOVIL) {
@@ -329,7 +338,7 @@ async function render() {
   // su fila, en el teléfono) la devuelve a la lista. Antes la marca se quedaba hasta releer Canvas.
   // Lo guardado antes del 08-12 puede traer la dirección de la entrega (".../submissions/…"): la de la
   // tarea, que es con la que se marca.
-  for (const it of items) { it.url = sinEntrega(it.url); if (!('canvasHecho' in it)) it.canvasHecho = !!it.submitted; it.submitted = it.canvasHecho || !!readMarks[it.url]; }
+  for (const it of items) { it.url = sinEntrega(it.url); if (!('canvasHecho' in it)) it.canvasHecho = !!it.submitted; it.submitted = it.canvasHecho || (marcable(it) && !!readMarks[it.url]); }
   if (tab === 'tareas' && !refreshFailed && !todoState?.partial) await attachOrder();
   paintWarning();
   renderCourses();
@@ -354,8 +363,7 @@ async function attachOrder() {
 }
 
 // Avance de cada tarea pendiente segun lo guardado en la Memoria (esqueleto, partes
-// redactadas, entregable). { [key]: 0..1 }
-const conEncargo = new Set(); // tareas con el encargo para Claude Code preparado ("Encargo listo")
+// redactadas, entregable). El porcentaje por sí solo no determina el siguiente paso.
 async function avances(work) {
   const out = {};
   const tasks = work.filter((it) => (it.kind === 'Tarea' || it.kind === 'Discusión') && !isTramite(it.title));
@@ -365,9 +373,7 @@ async function avances(work) {
     const e = index.find((x) => sameUrl(x.url) === sameUrl(it.url));
     if (!e) return;
     const data = await getExtract(e.id).catch(() => null);
-    const a = avanceDe(data);
-    if (a > 0) out[it.key] = a;
-    if (data?.encargo) conEncargo.add(it.key); else conEncargo.delete(it.key);
+    if (data) out[it.key] = { progreso: avanceDe(data), estado: estadoEntregable(data) };
   }));
   return out;
 }
@@ -389,7 +395,7 @@ async function renderTareas() {
   const late = pending.filter((it) => at(it) <= now);
   const dated = pending.filter((it) => at(it) > now);
   const undated = pending.filter((it) => !Number.isFinite(at(it)));
-  const fila = (it) => filaTarea(it, now, avance[it.key] || 0);
+  const fila = (it) => filaTarea(it, now, avance[it.key] || {});
   const out = [modelNotice(), askGatheringDay(settings)];
   if (late.length) out.push(grupo('Atrasadas', sortWork(late).map(fila), 'late'));
   const dias = new Map();
@@ -403,7 +409,7 @@ async function renderTareas() {
   // Las entregadas, plegadas y discretas al final: se miran poco (Daniel, 28-11).
   if (done.length) {
     out.push(`<p class="discreto"><button class="link" id="toggle-done">${showDone ? 'Ocultar las entregadas' : `Ver las entregadas (${done.length})`}</button></p>`);
-    if (showDone) out.push(grupo('Entregadas', [...done].sort((a, b) => (b.due ? Date.parse(b.due) : 0) - (a.due ? Date.parse(a.due) : 0)).map((it) => filaTarea(it, now, 0)), 'done'));
+    if (showDone) out.push(grupo('Completadas', [...done].sort((a, b) => (b.due ? Date.parse(b.due) : 0) - (a.due ? Date.parse(a.due) : 0)).map((it) => filaTarea(it, now, 0)), 'done'));
   }
   if (tab !== 'tareas' || snapshot !== todoState) return;
   $('#out').innerHTML = out.join('');
@@ -496,9 +502,11 @@ function filaTarea(it, now, a) {
 // su botón "Marcar como leída / lista"; las tareas no (se entregan). Lo que Canvas ya da por
 // hecho no se desmarca desde aquí.
 const DE_ENTREGA = new Set(['Tarea', 'Discusión', 'Cuestionario', 'Gathering']);
+function marcable(it) {
+  return !DE_ENTREGA.has(it.kind) || ((isTramite(it.title) || isOpcional(it.title)) && it.kind !== 'Gathering');
+}
 function marcaDe(it) {
-  const marcable = !DE_ENTREGA.has(it.kind) || ((isTramite(it.title) || isOpcional(it.title)) && it.kind !== 'Gathering');
-  if (!marcable || it.canvasHecho || it.excused || !it.url) return '';
+  if (!marcable(it) || it.canvasHecho || it.excused || !it.url) return '';
   return ` data-marca="${esc(it.url)}" data-tipo="lectura" data-hecha="${readMarks[it.url] ? 1 : 0}"`;
 }
 
@@ -506,9 +514,11 @@ function marcaDe(it) {
 function estadoDe(it, a) {
   if (it.missing) return ' <span class="estado falta">Falta</span>';
   if (!['Tarea', 'Discusión'].includes(it.kind) || isTramite(it.title)) return '';
-  if (conEncargo.has(it.key)) return ' <span class="estado curso">Encargo listo</span>';
-  if (a >= 0.9) return ' <span class="estado listo">Lista para subir</span>';
-  if (a > 0.05) return ` <span class="estado curso">En progreso · ${Math.round(a * 100)} %</span>`;
+  if (a.estado) {
+    const lista = ['Lista para subir', 'Pegar en Canvas'].includes(a.estado);
+    return ` <span class="estado ${lista ? 'listo' : 'curso'}">${esc(a.estado)}</span>`;
+  }
+  if (a.progreso > 0.05) return ` <span class="estado curso">En progreso · ${Math.round(a.progreso * 100)} %</span>`;
   return '';
 }
 
@@ -556,6 +566,7 @@ async function useNewerModel() {
 }
 
 function wire() {
+  for (const form of document.querySelectorAll('form[data-goal]')) form.addEventListener('submit', guardarMeta);
   $('#model-use')?.addEventListener('click', useNewerModel);
   $('#model-later')?.addEventListener('click', async () => { await ask('model-dismiss').catch(() => {}); modelUpdate = null; render(); });
   $('#toggle-done')?.addEventListener('click', () => { showDone = !showDone; render(); });
@@ -647,10 +658,11 @@ function annRow(a) {
 // solo para lo que no se entrego y ya paso la fecha.
 function doneLabel(it) {
   if (it.excused) return 'exenta';
+  if (isTramite(it.title)) return 'completado';
   if (it.graded) return 'calificada';
   if (it.kind === 'Lectura' || it.kind === 'Devocional') return 'revisada';
   if (it.kind === 'Evento') return 'pasó';
-  return 'entregada';
+  return it.canvasHecho && !it.markedOnly ? 'entregada' : 'marcada';
 }
 
 // Domingo a las 00:00, hora local, de la semana en la que cae `ms`. La semana del curso
@@ -662,27 +674,47 @@ function sundayOf(ms) {
   return d.getTime();
 }
 
-// La nota de cada curso, arriba de Avisos: lo que llevas y lo que hace falta para el 74 %.
+// La meta es personal y se guarda por instancia y curso, nunca por nombre o código.
+const goalKey = (id) => `${origin}/courses/${id}`;
+const num = (n) => n.toLocaleString('es', { maximumFractionDigits: 2 });
+
 function notaDelCurso() {
   const list = courseGrades.filter((g) => !courseFilter || g.course === courseFilter);
   if (!list.length) return '';
-  // Compacto: por curso, la nota de lo calificado, una barra del avance del curso con la
-  // marca del 74 %, y debajo cuánto del curso lleva ganado y qué falta para aprobar.
-  const pts = (n) => String(Math.round((+n || 0) * 10) / 10);
-  return `<div class="grades">${list.map((g) => {
-    const now = g.score != null ? Math.round(g.score) : null;                 // nota de lo calificado
-    const total = g.totalPossible ? Math.round(100 * g.earned / g.totalPossible) : null; // ganado sobre el curso entero
-    let verdict = '';
-    if (g.needForPass == null) verdict = '';
-    else if (g.needForPass === 0) verdict = '<span class="ok">Curso aprobado</span>';
-    else if (g.canPass === false) verdict = '<span class="bad">Curso reprobado</span>';
-    else verdict = `faltan ${pts(g.needForPass)} pts para aprobar`;
-    const line = [total == null ? '' : `Llevas ${total} % del curso`, verdict].filter(Boolean).join(' · ');
-    return `<div class="grade"><div class="gh"><b>${esc(shortCourse(g.course))}</b><span class="now ${now != null && now < 74 ? 'low' : ''}">${now == null ? '—' : now + ' %'}</span>${g.grade ? `<span class="letter">${esc(g.grade)}</span>` : ''}</div>
-      <div class="track"><i class="mark" style="left:74%"></i><div class="fill ${total != null && total < 74 ? 'low' : ''}" style="width:${total || 0}%"></div></div>
-      ${line ? `<div class="ms">${line}</div>` : ''}
-    </div>`;
-  }).join('')}</div>`;
+  const label = notasGuardadas ? 'Última nota guardada de Canvas' : 'Nota actual de Canvas';
+  return `<section class="grades"><strong>${label}</strong>${list.map((g) => {
+    const value = goals[goalKey(g.courseId)];
+    const goal = Number.isFinite(value) && value > 0 && value <= 100 ? value : null;
+    const score = Number.isFinite(g.score) ? num(g.score) + ' %' : g.unavailable ? 'No disponible' : g.grade ? '' : 'Sin nota';
+    const e = g.estimate;
+    let line = '';
+    if (goal && !notasGuardadas && Number.isFinite(g.score)) {
+      if (e?.goal === goal) {
+        const diff = e.need ? `faltan ${num(e.need)} pts` : 'meta cubierta';
+        line = `Estimación · ${diff} con ${num(e.total)} pts publicados.`;
+      } else line = g.weighted ? 'Curso ponderado. No se estiman puntos.' : 'Sin datos suficientes para estimar puntos.';
+    }
+    return `<div class="grade"><div class="gh"><b>${esc(shortCourse(g.course))}</b><span class="now">${score}</span>${g.grade ? `<span class="letter">${esc(g.grade)}</span>` : ''}</div>
+      <details class="goal"><summary>${goal ? 'Mi meta · ' + num(goal) + ' %' : 'Fijar mi meta'}</summary>
+        <form data-goal="${esc(g.courseId)}"><label>Meta (%) <input type="number" inputmode="decimal" required min="0.01" max="100" step="0.01" value="${goal || ''}"></label>
+        <button type="submit" class="primary">Guardar</button>${goal ? '<button type="submit" name="remove" formnovalidate>Quitar</button>' : ''}</form>
+      </details>${line ? `<div class="ms">${line}</div>` : ''}</div>`;
+  }).join('')}</section>`;
+}
+
+async function guardarMeta(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const value = event.submitter?.name === 'remove' ? null : form.querySelector('input').valueAsNumber;
+  if (value !== null && !(value > 0 && value <= 100)) return;
+  try {
+    const key = goalKey(form.dataset.goal);
+    const next = { ...goals, [key]: value };
+    await chrome.storage.local.set({ courseGoals: next });
+    goals = next;
+    renderAvisos();
+    if (value) await refresh();
+  } catch { note('No se pudo guardar la meta. Inténtalo otra vez.'); }
 }
 
 function renderCourses() {

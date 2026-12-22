@@ -157,7 +157,10 @@ function fromPlanner(i, origin) {
   // Un trámite calificado está hecho: la encuesta externa avisa a Canvas con la nota, sin "entrega"
   // (08-12: la W07 End-of-Course Evaluation, 1 de 1 en Canvas, seguía en la lista del teléfono).
   // Solo trámites: en una tarea, "calificada sin entrega" puede ser el 0 por no entregarla.
-  const done = !!i.planner_override?.marked_complete || !!s.submitted || !!s.excused
+  const titulo = p.title || p.name;
+  const marcable = type === 'wiki_page' || type === 'calendar_event' || isTramite(titulo) || isOpcional(titulo);
+  const markedOnly = !!(marcable && i.planner_override?.marked_complete && !s.submitted);
+  const done = markedOnly || !!s.submitted || !!s.excused
     || (!!s.graded && !s.missing && isTramite(p.title || p.name))
     || (type === 'calendar_event' && dueMs < Date.now());
   // El planificador da los enlaces sin dominio ("/courses/1/assignments/2"), y los de lo entregado o
@@ -176,6 +179,7 @@ function fromPlanner(i, origin) {
     url,
     ref,
     submitted: done,
+    markedOnly,
     graded: !!s.graded,
     missing: !!s.missing,
     late: !!s.late,
@@ -312,28 +316,40 @@ export async function getConversation(origin, id) {
 
 // ---------- Nota del curso ----------
 
-// Lo que llevas y lo que hace falta para el 74 % (nota minima para pasar a PC102). Solo
-// cuadra en cursos por puntos (sin grupos ponderados); si son ponderados, se da la nota
-// actual sin el calculo de lo que falta.
-export async function courseGrade(origin, course) {
-  const [enr, info, assigns] = await Promise.all([
-    api(origin, `/courses/${course.id}/enrollments?user_id=self`).catch(() => []),
-    api(origin, `/courses/${course.id}`).catch(() => ({})),
-    apiAll(origin, `/courses/${course.id}/assignments?include[]=submission&per_page=100`).catch(() => [])
-  ]);
-  const g = (enr.find((e) => e.type === 'StudentEnrollment') || {}).grades || {};
-  const weighted = !!info.apply_assignment_group_weights;
-  let earned = 0, gradedPossible = 0, totalPossible = 0;
-  for (const a of assigns) {
-    if (a.omit_from_final_grade || !a.published) continue;
-    const pts = +a.points_possible || 0;
-    totalPossible += pts;
+// Canvas informa de la nota actual. Solo se consultan los puntos publicados si
+// hay una meta personal. Los fallos del cálculo nunca sustituyen la nota.
+export async function courseGrade(origin, course, goal = null) {
+  const id = String(course.id);
+  const result = { courseId: id, course: course.name, score: null, grade: '', estimate: null };
+  const path = `/courses/${id}`;
+  const enr = await api(origin, path + '/enrollments?user_id=self').catch(() => null);
+  const grades = Array.isArray(enr) && enr.find((e) => e?.type === 'StudentEnrollment')?.grades;
+  if (!grades) return { ...result, unavailable: true };
+  result.score = Number.isFinite(grades.current_score) ? grades.current_score : null;
+  result.grade = typeof grades.current_grade === 'string' ? grades.current_grade : '';
+  if (!Number.isFinite(goal) || goal <= 0 || goal > 100 || result.score == null) return result;
+  const info = await api(origin, path).catch(() => null);
+  if (info?.apply_assignment_group_weights !== false) return { ...result, weighted: info?.apply_assignment_group_weights === true };
+  const page = await apiPages(origin, path + '/assignments?include[]=submission&per_page=100').catch(() => null);
+  if (!page || page.more) return result;
+  let earned = 0, graded = 0, total = 0;
+  const ids = new Set();
+  for (const a of page.rows) {
+    if (a?.published === false || a?.omit_from_final_grade || a?.submission?.excused || a?.grading_type === 'not_graded') continue;
+    if (!a?.published || a.id == null || ids.has(a.id) || !Number.isFinite(a.points_possible) || a.points_possible < 0) return result;
+    ids.add(a.id);
     const s = a.submission;
-    if (s && s.workflow_state === 'graded' && s.score != null && !s.excused) { earned += +s.score; gradedPossible += pts; }
-    else if (s?.excused) totalPossible -= pts;
+    total += a.points_possible;
+    if (s?.workflow_state === 'graded') {
+      if (!Number.isFinite(s.score) || s.grade_matches_current_submission === false) return result;
+      earned += s.score;
+      graded += a.points_possible;
+    } else if (!['unsubmitted', 'submitted', 'pending_review'].includes(s?.workflow_state) || s.score != null) return result;
   }
-  const PASS = 0.74;
-  const need = Math.max(0, Math.ceil(PASS * totalPossible - earned));
-  const remaining = totalPossible - gradedPossible;
-  return { courseId: String(course.id), course: course.name, score: g.current_score ?? null, grade: g.current_grade || '', weighted, earned, gradedPossible, totalPossible, remaining, needForPass: weighted ? null : need, canPass: weighted ? null : need <= remaining };
+  // Si el recuento no reproduce la nota de Canvas, puede haber reglas especiales.
+  if (graded > 0 && Math.abs(100 * earned / graded - result.score) <= 0.011) {
+    const need = Math.max(0, Math.round((goal * total / 100 - earned) * 100) / 100);
+    result.estimate = { goal, need, total, earned };
+  }
+  return result;
 }

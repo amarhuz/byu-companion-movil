@@ -7,6 +7,7 @@
 // En la computadora no hace nada: sigue la página de siempre.
 
 import { sameUrl } from '../core/library.js';
+import { vigentePara } from '../core/avance.js';
 import { deliveryFresh } from './campos.js';
 import { paraClaudeCode } from './encargo.js';
 import { $, OUTLINE_KINDS, S } from './shared.js';
@@ -20,7 +21,7 @@ let barra = null;
 const usados = new Set(); // los botones de la pantalla que están ahora en la barra
 
 // La nota es de una versión anterior del entregable (se corrigió y se volvió a traducir después).
-export const notaVieja = () => { const g = S.data?.grading; const d = S.data?.archivo?.at || S.data?.delivery?.at || 0; return !!g && (g.at || 0) < d; };
+const notaVieja = () => !!S.data?.grading && !vigentePara(S.data, S.data.grading);
 
 const movil = () => document.documentElement.classList.contains('movil');
 const esTarea = () => OUTLINE_KINDS.has(S.data?.kind) && !S.data.tramite && (!S.data.opcional || S.data.showFull);
@@ -46,8 +47,9 @@ export async function montarPasosSiToca() {
 function inicial() {
   const hay = !!(S.data.campos?.es || S.data.archivo || S.data.encargo); // tras "Empezar de cero" ya no hay entregable
   const visto = +leer('paso');
+  if (visto === 4 && hay && !S.data.encargo && !deliveryFresh()) return 3;
   if (visto >= 1 && visto <= 4 && (visto < 3 || hay)) return visto;
-  if (S.data.grading && hay) return 4;
+  if (vigentePara(S.data, S.data.grading)) return 4;
   if (hay) return 3;
   return empezo() ? 2 : 1;
 }

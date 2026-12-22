@@ -7,6 +7,7 @@ import { humanError } from '../core/errores.js';
 import { updateExtract, weekOf } from '../core/library.js';
 import { stream } from '../core/messaging.js';
 import { getSettings, heavyProvider } from '../core/settings.js';
+import { vigentePara } from '../core/avance.js';
 import { deliveryFresh } from './campos.js';
 import { paraClaudeCode } from './encargo.js';
 import { agendaMaterial, guideMaterial } from './gathering.js';
@@ -258,16 +259,14 @@ export function renderSteps() {
   const nav = $('#steps');
   if (!OUTLINE_KINDS.has(S.data.kind) || S.todoStatus?.done || closedNow()) { nav.hidden = true; quitarPasos(); return; }
   const q = S.data.preguntas?.lista || [];
-  const r = S.data.respuestas || {};
-  const answered = q.length && q.every((p) => (r[p.id] || '').trim());
   const delivered = deliveryFresh();
-  const graded = !!S.data.grading && delivered;
+  const graded = !!S.data.rubric?.length && vigentePara(S.data, S.data.grading);
   const cc = paraClaudeCode(S.data);
   const built = !!(S.data.campos || S.data.archivo || S.data.encargo);
   // Calificado: los cuatro pasos hechos (5 = ninguno pendiente).
   const cur = graded ? 5 : delivered ? 4 : built ? 3 : (q.length || S.data.preguntas) ? 2 : 1;
   // Sin rúbrica, el último paso es solo entregar.
-  const ultimo = (S.data.rubric || []).length && !cc ? ['Nota', '#rubric', !!S.data.grading] : ['Entregar', '#entrega', !!S.data.filled];
+  const ultimo = (S.data.rubric || []).length && !cc ? ['Nota', '#rubric', graded] : ['Entregar', '#entrega', false];
   const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], [cc ? 'Encargo' : 'Entregable', '#outline', built], ultimo];
   nav.hidden = false;
   nav.innerHTML = steps.map(([name, sel, started], k) => {

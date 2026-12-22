@@ -7,6 +7,7 @@
 // sugerencia }], nota, at }, S.data.respuestas = { [id]: texto } y S.data.archivo =
 // { spec, nombre, recomendaciones, at }.
 
+import { respuestasExcel, entregaVigente } from '../core/avance.js';
 import { humanError } from '../core/errores.js';
 import { updateExtract } from '../core/library.js';
 import { aiCalls, askAi } from '../core/messaging.js';
@@ -100,12 +101,12 @@ async function flush() {
   const r = S.data.respuestas || (S.data.respuestas = {});
   for (const ta of document.querySelectorAll('[data-answer]')) r[ta.dataset.answer] = ta.value.trim();
   await updateExtract(S.data.id, { respuestas: r });
+  if (S.data.archivo) renderRubric();
 }
 
 // Lo que decide Daniel: su respuesta, o la sugerencia si la dejo vacia.
 function answers() {
-  const r = S.data.respuestas || {};
-  return (S.data.preguntas?.lista || []).map((p) => ({ name: p.texto, text: (r[p.id] || '').trim() || p.sugerencia })).filter((a) => a.text);
+  return respuestasExcel(S.data);
 }
 
 async function crearArchivo() {
@@ -173,7 +174,7 @@ async function crearArchivo() {
     // Se construye ya, para que un error de formato salga ahora y no al descargar.
     await buildXlsx(j);
     const clean = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-    S.data.archivo = { spec: { hojas: j.hojas }, nombre: clean(j.archivo) || clean(S.data.title), recomendaciones: (j.recomendaciones || []).map(String).filter(Boolean).slice(0, 3), faltan, de: JSON.stringify(answers()), at: Date.now() };
+    S.data.archivo = { spec: { hojas: j.hojas }, nombre: clean(j.archivo) || clean(S.data.title), recomendaciones: (j.recomendaciones || []).map(String).filter(Boolean).slice(0, 3), faltan, de: JSON.stringify(input.answers), at: Date.now() };
     S.data.grading = null;
     await updateExtract(S.data.id, { archivo: S.data.archivo, grading: null });
     idle(btn);
@@ -232,7 +233,7 @@ async function rellenarPlantilla() {
     await rellenarXlsx(await templateBytes(tpl), cambios, graficos);
     const who = shortName(name);
     const clean = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-    S.data.archivo = { plantilla: true, cambios, graficos, comprobacion: chequeo, vista: vistaPlantilla(libro, cambios).texto, nombre: clean(`${who ? who + ' - ' : ''}${S.data.title}`), recomendaciones: recs, de: JSON.stringify(answers()), at: Date.now() };
+    S.data.archivo = { plantilla: true, cambios, graficos, comprobacion: chequeo, vista: vistaPlantilla(libro, cambios).texto, nombre: clean(`${who ? who + ' - ' : ''}${S.data.title}`), recomendaciones: recs, de: JSON.stringify(input.answers), at: Date.now() };
     S.data.grading = null;
     await updateExtract(S.data.id, { archivo: S.data.archivo, grading: null });
     idle(btn);
@@ -305,18 +306,19 @@ export function archivoHtml() {
 
 export async function downloadXlsx() {
   const a = S.data.archivo;
-  if (!a) return;
+  if (!a || !entregaVigente(S.data)) return;
   const btn = $('#arc-dl') || $('#grade-dl'); const st = $('#arc-st');
   try {
     busy(btn, 'Armando el archivo…');
     const tpl = a.plantilla ? plantillaXlsxDe(S.data) : null;
     if (a.plantilla && !tpl) throw new Error('No está la plantilla en el material.');
     const bytes = a.plantilla ? await rellenarXlsx(await templateBytes(tpl), a.cambios, a.graficos || []) : await buildXlsx(a.spec);
+    if (a !== S.data.archivo || !entregaVigente(S.data)) { idle(btn); return; }
     const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const el = document.createElement('a');
     el.href = URL.createObjectURL(blob); el.download = `${a.nombre}.xlsx`; el.click();
     setTimeout(() => URL.revokeObjectURL(el.href), 10000);
-    S.data.filled = { name: `${a.nombre}.xlsx`, at: Date.now(), calls: (S.data.filled?.calls || 0) + aiCalls.n };
+    S.data.filled = { sourceAt: a.at, name: `${a.nombre}.xlsx`, at: Date.now(), calls: (S.data.filled?.calls || 0) + aiCalls.n };
     aiCalls.n = 0;
     await updateExtract(S.data.id, { filled: S.data.filled });
     idle(btn);
