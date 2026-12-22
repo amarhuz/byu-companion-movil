@@ -773,3 +773,34 @@ html.movil .titulo-largo:not([hidden]) { display: block; margin: 16px 20px 0; fo
 /* Un enlace del texto que se está preparando para abrirse aquí (view.js: abrirDentro). */
 a.busy { opacity: .55; pointer-events: none; }
 a.busy::after { content: " · preparando…"; font-size: .85em; color: var(--soft); }
+
+/* Las etiquetas conservan su tamaño al ampliar la letra. */
+.elegir-paso { display: none; }
+html.movil body.pasos #steps { container-type: inline-size; }
+html.movil body.pasos #steps a { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 22rem) {
+  html.movil body.pasos #steps .elegir-paso { display: block; grid-column: 1/-1; min-height: 44px; font-size: var(--fs-2); color: var(--accent); background: var(--surface); white-space: normal; }
+  html.movil body.pasos #steps:not(.abierto) a { display: none; }
+  html.movil body.pasos #steps.abierto a { grid-column: span 2; }
+}
+.jg { display: flex; flex-direction: column; }
+.jg-dados { order: 2; }
+.jg .jg-op.on.sugerida { border: 1px dashed var(--accent); background: var(--surface); font-weight: 400; padding: 10px 12px; }
+.jg .jg-op.sugerida .jg-mark { background: none; border: 1px solid var(--soft); }
+.jg .criterio { font-size: var(--fs-2); overflow-wrap: anywhere; }
+.jg .criterio summary, [data-propia] { cursor: pointer; color: var(--accent); padding: 10px 0; min-height: 44px; }
+html.movil body.pasos #accion { flex-wrap: wrap; }
+html.movil body.pasos #accion button { min-width: 0; max-width: 100%; white-space: normal; height: auto; overflow-wrap: anywhere; }
+html.movil body.pasos #accion .main { flex: 1 1 7rem; }
+html.movil body.pasos:has(#accion .sec:not([hidden])) { padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
+html.movil :is(.clang, .lang-fold) { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+html.movil :is(.clang, .lang-fold) button { white-space: normal; height: auto; min-width: 0; }
+html.movil :is(#outline, #rubric, #docfold, #entrega, #materials) :is(button, summary, .btn) { min-height: 44px; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+html.movil .tblwrap td:first-child { position: sticky; left: 0; background: var(--surface); max-width: 35vw; overflow-wrap: anywhere; }
+html.movil .tblwrap::before { content: "Desliza para ver las columnas ↔"; font-size: var(--fs-1); color: var(--soft); }
+html.movil body.pasos[data-juego] #outline > h2 { display: none; }
+html.movil body.pasos[data-juego] #outline > p { margin-block: 6px; font-size: var(--fs-2); }
+
+.opcion-texto { display: block; }
+.opcion-texto:not(.extendida) { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.jg-txt:has(.larga:not(.extendida))::after { content: 'Ver más'; display: block; font-size: var(--fs-1); color: var(--accent); }

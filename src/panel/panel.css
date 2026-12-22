@@ -119,3 +119,30 @@ html.movil .fila { transition: background var(--ease), transform .24s cubic-bezi
 .desliz { position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; display: flex; align-items: center; padding-left: 24px; background: #1f7f3a; color: #fff; font-size: 0.882rem; font-weight: 600; } /* verde fijo: el --ok del modo oscuro con letra blanca se leía a 1,8:1 */
 .desliz.aviso { background: var(--accent-btn); }
 .desliz.quitar { background: #636366; }
+
+#courses { min-width: 0; }
+#courses select { max-width: min(56vw, 19rem); min-height: 44px; font: inherit; font-size: max(16px, .9rem); color: var(--accent); background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 0 9px; }
+.bar .acts { min-width: 0; }
+.bar .who { min-width: 0; flex-wrap: wrap; }
+.bar .src { white-space: normal; }
+.bar .atajos { display: flex; gap: 18px; }
+@media (max-width: 930px) { .bar .atajos { display: none; } }
+.curso { font-weight: 600; font-size: var(--fs-1); color: var(--accent); }
+.fila .cuerpo, .grades { overflow-wrap: anywhere; }
+.fila .m .remitente { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grades summary, .discreto button, .ask button, summary.retraso { min-height: 44px; line-height: 1.5; padding-block: 10px; cursor: pointer; }
+.retraso { color: var(--warn); }
+.grades .gh { flex-wrap: wrap; }
+html.movil .fila .lado:not(:empty) { white-space: normal; max-width: 28vw; }
+html.movil .fila.done .lado:has(.ok) { grid-area: 2/2/3/4; text-align: left; }
+html.movil .fila.done .chev { grid-column: 4; }
+html.movil .fila.done .lado:has(.ok) { max-width: none; }
+
+details.ask { display: block; }
+.ask:not([open]) > .chips { display: none; }
+.ask summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
+
+#deshacer { position: fixed; z-index: 40; bottom: calc(76px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 12px; width: max-content; max-width: 96vw; }
+#deshacer button { min-height: 44px; color: var(--accent); }
+.marca-directa:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
+.fila ~ .fila { border-top: 1px solid var(--line-2); }

@@ -262,6 +262,7 @@ const dicho = (val, k) => String(val?.partes?.[k] || '').trim();
 
 /** ¿Esta lista la pieza? (la marca ✓ de la tarjeta) */
 export function piezaLista(p, val, nota = '', elegidas = null) {
+  if (p.opciones && val?.personal) return !!val.libre?.trim();
   if (p.tipo === 'uno') return !!val?.sel;
   if (p.tipo === 'varios') return (val?.sel || []).length >= p.min;
   if (p.tipo === 'pegar') return !!String(val?.texto || '').trim();
@@ -313,6 +314,7 @@ export function componer(plan, valores) {
     for (const p of t.piezas) {
       const val = valores[p.id];
       if (p.opciones) {
+        if (val?.personal) { if (val.libre) lines.push('Dijo: ' + val.libre); continue; }
         for (const o of elegidasDe(p, val)) lines.push(eligio(o, dichos));
       } else if (p.tipo === 'tepaso') {
         for (const s of p.situaciones) {

@@ -151,7 +151,7 @@ export async function generateCampos() {
       idle(btn);
       for (const b of document.querySelectorAll('#cam-go, #cam-redo, #q-gen')) b.disabled = false;
       const falta = document.querySelector('.jg-card:not(.lista)');
-      if (falta) { falta.closest('details')?.setAttribute('open', ''); falta.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (st) st.textContent = sinPegar ? 'Pega primero el texto: de ahí salen las respuestas.' : 'Falta tocar algo en la tarjeta sin ✓.'; }
+      if (falta) { falta.closest('details')?.setAttribute('open', ''); falta.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' }); if (st) st.textContent = sinPegar ? 'Pega primero el texto: de ahí salen las respuestas.' : 'Falta tocar algo en la tarjeta sin ✓.'; }
       else if (st) st.textContent = 'Contesta al menos una pregunta o adjunta un archivo.';
       return;
     }
@@ -209,7 +209,7 @@ export async function generateCampos() {
     for (const b of document.querySelectorAll('#q-gen')) b.disabled = false;
     renderCampos();
     renderRubric();
-    $('#outline .post.campos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#outline .post.campos')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     // Paso 3: mientras lo lees en español, se traduce y se estima la nota (si hay huecos
     // "[falta: …]", se para y lo dice: no se traduce lo incompleto).
     translateCampos();
@@ -483,18 +483,18 @@ export function camposHtml() {
       const cols = f.cols || (data[0] || []).length || 2;
       const head = f.groups?.length ? `<tr>${f.groups.map((g) => `<th colspan="${Math.max(1, Math.round(cols / f.groups.length))}">${escapeHtml(g)}</th>`).join('')}</tr>` : '';
       const sub = f.colNames?.length ? `<tr>${f.colNames.slice(0, cols).map((n) => `<th>${escapeHtml(n)}</th>`).join('')}</tr>` : '';
-      const body = (data.length ? data : [Array(cols).fill('')]).map((r) => `<tr>${Array.from({ length: cols }, (_, j) => `<td contenteditable="true">${escapeHtml(r[j] || '')}</td>`).join('')}</tr>`).join('');
-      return `<div class="field" data-f="${f.id}"><div class="flab"><span class="ftxt">${escapeHtml(f.label)}</span>${editBtn(f)}<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button></div>${docDe(f, c)}<div class="tblwrap"><table data-tbl="${f.id}"><thead>${head}${sub}</thead><tbody>${body}</tbody></table></div><p class="btns"><button class="ghost tiny" data-addrow="${f.id}">+ fila</button></p></div>`;
+      const body = (data.length ? data : [Array(cols).fill('')]).map((r, i) => `<tr>${Array.from({ length: cols }, (_, j) => `<td contenteditable="true" role="textbox" aria-label="Fila ${i + 1}, ${escapeHtml(f.colNames?.[j] || ('columna ' + (j + 1))).replace(/"/g, '&quot;')}">${escapeHtml(r[j] || '')}</td>`).join('')}</tr>`).join('');
+      return `<div class="field" data-f="${f.id}"><div class="flab"><span class="ftxt" id="label-${f.id}">${escapeHtml(f.label)}</span>${editBtn(f)}<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button></div>${docDe(f, c)}<div class="tblwrap" tabindex="0" aria-label="Tabla desplazable"><table data-tbl="${f.id}"><thead>${head}${sub}</thead><tbody>${body}</tbody></table></div><p class="btns"><button class="ghost tiny" data-addrow="${f.id}">+ fila</button></p></div>`;
     }
     const v = c.es.campos[f.id] || '';
-    if (f.type === 'choice') { const sel = valorCampo(f, v); return `<div class="field" data-f="${f.id}"><div class="flab"><span class="ftxt">${escapeHtml(f.label)}</span>${editBtn(f)}</div>${docDe(f, c)}<select data-field="${f.id}" class="choice">${['', ...(f.options || [])].map((o) => `<option${o === sel ? ' selected' : ''} value="${escapeHtml(o).replace(/"/g, '&quot;')}">${escapeHtml(o || '—')}</option>`).join('')}</select></div>`; }
+    if (f.type === 'choice') { const sel = valorCampo(f, v); return `<div class="field" data-f="${f.id}"><div class="flab"><span class="ftxt" id="label-${f.id}">${escapeHtml(f.label)}</span>${editBtn(f)}</div>${docDe(f, c)}<select aria-labelledby="label-${f.id}" data-field="${f.id}" class="choice">${['', ...(f.options || [])].map((o) => `<option${o === sel ? ' selected' : ''} value="${escapeHtml(o).replace(/"/g, '&quot;')}">${escapeHtml(o || '—')}</option>`).join('')}</select></div>`; }
     const falta = /\[falta:/i.test(v);
     const redo = f.type === 'pegar' ? '' : `<button class="redo" data-redo="${f.id}" title="Rehacer este campo">${icon('refresh')}</button>`;
     // Una casilla de la plantilla ("___ Good. I really helped…" con una X): en el teléfono se lee
     // como casilla marcada o no, sin la línea de "—" debajo (30-11).
     const marca = /^\s*_{2,}/.test(f.label) && /^\s*[xX✓]?\s*$/.test(v);
     const label = marca ? f.label.replace(/^\s*_+\s*/, '') : f.label;
-    return `<div class="field${falta ? ' falta' : ''}${marca ? ' marca' + (v.trim() ? ' marcada' : '') : ''}" data-f="${f.id}"><div class="flab"><span class="ftxt">${escapeHtml(label)}</span>${editBtn(f)}${redo}</div>${docDe(f, c)}<textarea data-field="${f.id}" class="${f.type}"${f.molde ? ' placeholder="Vacío: esta línea se quita del Word."' : ''}>${escapeHtml(v)}</textarea></div>`;
+    return `<div class="field${falta ? ' falta' : ''}${marca ? ' marca' + (v.trim() ? ' marcada' : '') : ''}" data-f="${f.id}"><div class="flab"><span class="ftxt" id="label-${f.id}">${escapeHtml(label)}</span>${editBtn(f)}${redo}</div>${docDe(f, c)}<textarea aria-labelledby="label-${f.id}" data-field="${f.id}" class="${f.type}"${f.molde ? ' placeholder="Vacío: esta línea se quita del Word."' : ''}>${escapeHtml(v)}</textarea></div>`;
   }).join('');
   // El chat: instrucciones al asistente sobre los campos; puede preguntar y aplica cambios.
   const chat = (c.chat || []).slice(-8).map((m) => `<p class="${m.role}">${escapeHtml(m.text)}</p>`).join('');

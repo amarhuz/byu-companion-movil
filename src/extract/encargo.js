@@ -138,7 +138,7 @@ export async function prepararEncargo() {
     const fold = $('#outline .qfold');
     if (fold) fold.open = false;
     pintarEncargo();
-    $('#outline .post.encargo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#outline .post.encargo')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   } catch (err) {
     if (btn) idle(btn);
     if (st) st.textContent = 'No se pudo preparar el encargo: ' + humanError(err);

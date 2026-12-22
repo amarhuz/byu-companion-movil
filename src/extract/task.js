@@ -269,15 +269,22 @@ export function renderSteps() {
   const ultimo = (S.data.rubric || []).length && !cc ? ['Nota', '#rubric', graded] : ['Entregar', '#entrega', false];
   const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], [cc ? 'Encargo' : 'Entregable', '#outline', built], ultimo];
   nav.hidden = false;
-  nav.innerHTML = steps.map(([name, sel, started], k) => {
+  nav.setAttribute('aria-label', 'Pasos de la tarea');
+  nav.innerHTML = '<button class="elegir-paso" type="button" aria-expanded="false"></button>' + steps.map(([name, sel, started], k) => {
     const n = k + 1;
     const cls = n < cur ? 'done' : n === cur ? 'now' : '';
-    return `<a href="#" data-go="${sel}" data-paso="${n}" class="${cls}"><span class="n">${n < cur ? '✓' : n}</span>${name}</a>`;
+    return `<a href="#" data-nombre="${name}" data-go="${sel}" data-paso="${n}" class="${cls}"><span class="n">${n < cur ? '✓' : n}</span>${name}</a>`;
   }).join('');
+  const boton = nav.querySelector('.elegir-paso');
+  const desplegar = on => { nav.classList.toggle('abierto', on); boton.setAttribute('aria-expanded', String(on)); };
+  desplegar(false);
+  boton.onclick = () => desplegar(!nav.classList.contains('abierto'));
+  nav.onkeydown = e => { if (e.key === 'Escape') { desplegar(false); boton.focus(); } };
   for (const a of nav.querySelectorAll('[data-go]')) a.addEventListener('click', (e) => {
     e.preventDefault();
+    desplegar(false);
     if (enPasos()) irPaso(+a.dataset.paso);
-    else $(a.dataset.go)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else $(a.dataset.go)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   });
   montarPasos();
 }

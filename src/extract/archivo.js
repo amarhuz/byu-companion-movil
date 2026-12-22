@@ -180,7 +180,7 @@ async function crearArchivo() {
     idle(btn);
     paint();
     renderRubric();
-    $('#outline .post.archivo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#outline .post.archivo')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     estimarSolo(); // Paso 3: creado, la nota se estima sola
   } catch (err) {
     idle(btn);
@@ -239,7 +239,7 @@ async function rellenarPlantilla() {
     idle(btn);
     paint();
     renderRubric();
-    $('#outline .post.archivo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#outline .post.archivo')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     estimarSolo(); // Paso 3: creado, la nota se estima sola
   } catch (err) {
     idle(btn);

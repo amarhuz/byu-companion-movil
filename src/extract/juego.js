@@ -1,7 +1,6 @@
 // Responder como juego (02-10): las decisiones de Daniel como piezas que se tocan. El plan
 // lo propone el modelo y lo revisa core/juego.js; aqui se pinta y se juega. Cada toque se
-// guarda y rehace el texto de la tarjeta (componer), que es lo que lee Generar. Lo marcado
-// al abrir ya vale la nota completa: si no tiene cabeza, "Escribir la tarea" de una.
+// guarda y rehace el texto. Las sugerencias requieren revisión antes de redactar.
 //
 // Estado: S.data.juego = { valores, toques, segundos, medida }; el texto de cada tarjeta en
 // S.data.respuestas[tarjeta] (y 'dados'), como las respuestas de antes.
@@ -44,17 +43,19 @@ const marcar = (x, k) => { if (x.toco !== true) x.toco = { ...(x.toco || {}), [k
 const attr = (t) => escapeHtml(t).replace(/"/g, '&quot;');
 // "Tuyo" siempre se ve; "Del curso" solo si distingue (en la misma pieza hay de otra fuente).
 const tag = (o, mezcla) => (o.fuente === 'tuyo' ? `<span class="jg-tag tuyo">Tuyo · ${escapeHtml(o.de)}</span>` : o.fuente === 'curso' && mezcla ? '<span class="jg-tag">Del curso</span>' : '');
-const opBtn = (p, o, on, mezcla) => `<button class="jg-op${on ? ' on' : ''}" data-op="${p.id}" data-o="${o.id}" aria-pressed="${on}"><span class="jg-mark">${on ? icon('check') : ''}</span><span class="jg-txt">${escapeHtml(o.texto)}${tag(o, mezcla)}</span></button>`;
+const opBtn = (p, o, on, mezcla, visto) => `<button class="jg-op${on && !visto ? ' sugerida' : ''}${on ? ' on' : ''}" data-op="${p.id}" data-o="${o.id}" aria-pressed="${on}"><span class="jg-mark">${on && visto ? icon('check') : ''}</span><span class="jg-txt">${tag(o, mezcla)}${on ? `<span class="jg-tag">${visto ? 'Confirmada' : 'Sugerencia'}</span>` : ''}<span class="opcion-texto">${escapeHtml(o.texto)}</span></span></button>`;
 const chip = (attrs, text, on) => `<button class="jg-chip${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${on ? icon('check') : ''}${escapeHtml(text)}</button>`;
 
 function piezaHtml(t, p, v) {
   const val = v.valores[p.id] || {};
-  const q = p.pregunta && p.pregunta !== t.titulo ? p.pregunta : '';
+  const q = p !== t.piezas[0] && p.pregunta && p.pregunta !== t.titulo ? p.pregunta : '';
   if (p.tipo === 'uno' || p.tipo === 'varios') {
     const sel = p.tipo === 'uno' ? [val.sel] : val.sel || [];
     const cuenta = p.tipo === 'varios' ? `<span class="jg-cnt">${p.min === p.max ? `elige ${p.min}` : `elige de ${p.min} a ${p.max}`}</span>` : '';
     const mezcla = new Set(p.opciones.map((o) => o.fuente)).size > 1;
-    return `<div class="jg-p">${q || cuenta ? `<p class="jg-q">${escapeHtml(q)}${cuenta}</p>` : ''}<div class="jg-ops">${p.opciones.map((o) => opBtn(p, o, sel.includes(o.id), mezcla)).join('')}</div></div>`;
+    return `<div class="jg-p">${q || cuenta ? `<p class="jg-q">${escapeHtml(q)}${cuenta}</p>` : ''}<div class="jg-ops">${p.opciones.map((o) => opBtn(p, o, sel.includes(o.id), mezcla, val.visto)).join('')}</div>
+    <button class="ghost" data-propia="${p.id}" aria-pressed="${!!val.personal}">Otra respuesta</button>
+    ${val.personal ? `<textarea class="jg-ta" data-libre="${p.id}" aria-label="${attr(p.pregunta || t.titulo)}">${escapeHtml(val.libre || '')}</textarea>` : ''}</div>`;
   }
   if (p.tipo === 'pegar') return `<div class="jg-p"><p class="jg-q">${escapeHtml(p.pregunta)}</p><textarea class="jg-ta jg-pegar" data-pegar="${p.id}" placeholder="Pégalo aquí: va tal cual en el Word">${escapeHtml(val.texto || '')}</textarea></div>`;
   if (p.tipo === 'tepaso') return `<div class="jg-p jg-tp"><p class="jg-q">${escapeHtml(p.pregunta || '¿Tienes un ejemplo tuyo?')}${p.opcional ? '<span class="jg-cnt">si quieres</span>' : ''}</p>${tepasoHtml(t, p, val)}</div>`;
@@ -106,13 +107,32 @@ function tepasoHtml(t, p, val) {
   return html;
 }
 
+function pendiente(t, valores) {
+  return t.piezas.some(p => p.opciones && !valores[p.id]?.visto);
+}
+export function revisarSugerencias() {
+  const v = estado();
+  leerTextos(v);
+  if (plan().tarjetas.some(t => t.piezas.some(p => v.valores[p.id]?.personal && !v.valores[p.id].libre))) {
+    $('#q-st').textContent = 'Completa tu respuesta o elige una opción.';
+    return false;
+  }
+  if (!plan().tarjetas.some(t => pendiente(t, v.valores))) return true;
+  if (!confirm('Quedan sugerencias sin revisar. ¿Las revisaste y coinciden con tu experiencia?')) return false;
+  for (const t of plan().tarjetas) for (const p of t.piezas) if (p.opciones && v.valores[p.id]) v.valores[p.id].visto = true;
+  repintar();
+  return true;
+}
+
 function tarjetaHtml(t, v) {
-  const lista = tarjetaLista(t, v.valores);
+  const lista = tarjetaLista(t, v.valores) && !pendiente(t, v.valores);
+  const criterios = (S.data.rubric || []).map(r => [r.criterio, r.detalle].filter(Boolean).join(' · ')).filter(Boolean);
   const nota = String(v.valores['nota:' + t.id] || '');
   const abierta = nota || v.notaAbierta === t.id;
   return `<section class="jg-card${lista ? ' lista' : ''}" data-t="${t.id}">
-    <header><span class="jg-ok" aria-label="${lista ? 'Lista' : 'Falta'}">${lista ? icon('check') : ''}</span><h3>${escapeHtml(t.titulo)}</h3>${t.puntos ? `<span class="jg-pts">${t.puntos} pts</span>` : ''}</header>
+    <header><h3 tabindex="-1">${escapeHtml(t.piezas[0]?.pregunta || t.titulo)}</h3>${t.puntos ? `<span class="jg-pts">${t.puntos} pts</span>` : ''}</header>
     ${t.piezas.map((p) => piezaHtml(t, p, v)).join('')}
+    <details class="criterio"><summary>Ver criterio</summary><p>${escapeHtml(t.titulo)}</p>${criterios.length ? `<strong>Rúbrica de la tarea</strong>${criterios.map(c => `<p>${escapeHtml(c)}</p>`).join('')}` : ''}</details>
     ${abierta ? `<div class="jg-nota"><textarea class="jg-ta" data-nota="${t.id}" placeholder="Algo que quieras añadir, con tus palabras">${escapeHtml(nota)}</textarea><button class="mic" data-nmic="${t.id}" title="Dictar">${icon('mic')}</button></div>` : `<p class="jg-mini"><button class="ghost tiny" data-abrirnota="${t.id}">${icon('plus')} Nota</button></p>`}
   </section>`;
 }
@@ -136,7 +156,7 @@ export function juegoHtml() {
 
 export function juegoResumen() {
   const pl = plan(); const v = estado();
-  const listas = pl.tarjetas.filter((t) => tarjetaLista(t, v.valores)).length;
+  const listas = pl.tarjetas.filter((t) => tarjetaLista(t, v.valores) && !pendiente(t, v.valores)).length;
   return pl.tarjetas.length ? `${listas}/${pl.tarjetas.length} listas` : 'Nada que decidir';
 }
 
@@ -160,6 +180,7 @@ function guardar() {
 
 // Lo escrito o dictado en las cajas pasa al estado (antes de repintar, para no perderlo).
 function leerTextos(v) {
+  for (const ta of document.querySelectorAll('[data-libre]')) v.valores[ta.dataset.libre].libre = ta.value.trim();
   for (const ta of document.querySelectorAll('[data-nota]')) v.valores['nota:' + ta.dataset.nota] = ta.value.trim();
   // Pegar cuenta como trabajo suyo: el plan ya no se rehace solo.
   for (const ta of document.querySelectorAll('[data-pegar]')) {
@@ -214,12 +235,31 @@ export function wireJuego() {
   const box = $('#jg');
   if (!box || box.wired) return;
   box.wired = true;
+  requestAnimationFrame(() => {
+    for (const texto of box.querySelectorAll('.opcion-texto')) {
+      if (texto.scrollHeight > texto.clientHeight + 1) texto.classList.add('larga');
+    }
+  });
+  for (const ta of box.querySelectorAll('textarea:not([aria-label])')) ta.setAttribute('aria-label', ta.closest('.jg-p')?.querySelector('.jg-q')?.textContent || ta.placeholder || 'Respuesta');
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !box.contains(b)) return;
     const d = b.dataset;
+    const recorte = b.querySelector('.opcion-texto');
+    if (recorte && recorte.scrollHeight > recorte.clientHeight + 1) {
+      recorte.classList.add('extendida');
+      b.title = 'Pulsa para elegir esta opción';
+      return;
+    }
+    if (d.propia) return toque(val => {
+      const x = val[d.propia] || (val[d.propia] = {});
+      x.personal = true; x.visto = true;
+      x.sel = piezaDe(d.propia).tipo === 'uno' ? '' : [];
+      setTimeout(() => $(`[data-libre="${d.propia}"]`)?.focus(), 0);
+    });
     if (d.op) return toque((val) => {
       const p = piezaDe(d.op); const x = val[d.op] || (val[d.op] = {});
+      x.visto = true; x.personal = false;
       if (p.tipo === 'uno') { x.sel = d.o; return; }
       const sel = x.sel || (x.sel = []);
       if (sel.includes(d.o)) { x.sel = sel.filter((id) => id !== d.o); return; }

@@ -21,7 +21,7 @@ import { renderRubric } from './grading.js';
 import { renderSteps } from './task.js';
 import { $, S, busy, confirmInline, escapeHtml, hint, idle, inline, markHint, mdToHtml, note } from './shared.js';
 import { icon } from '../ui/icons.js';
-import { flushJuego, juegoHtml, juegoResumen, wireJuego } from './juego.js';
+import { revisarSugerencias, flushJuego, juegoHtml, juegoResumen, wireJuego } from './juego.js';
 import { paraClaudeCode, pintarEncargo, prepararEncargo } from './encargo.js';
 
 // ---------- Preguntas ----------
@@ -117,8 +117,7 @@ const extraHtml = (p, k, lista, r, verbo = 'escribir') => {
 // el pliegue: "Escribir de nuevo" puede devolverlas y quedaban escondidas.
 const extraPendiente = (q, r) => q.lista.some((p) => p.extra && !String(r[p.id] || '').trim());
 
-// Modo juego (02-10): tarjetas con piezas que se tocan (juego.js); lo marcado ya vale la
-// nota completa, asi que "Escribir la tarea" esta listo desde que se abre.
+// Una tarjeta por decisión. La rúbrica orienta, la calificación la decide el curso.
 function paintJuego() {
   const box = $('#outline');
   const q = S.data.preguntas;
@@ -129,7 +128,7 @@ function paintJuego() {
   const folded = (hecho || !!S.data.encargo) && !extraPendiente(q, r);
   const extras = q.lista.map((p, k) => (p.extra ? extraHtml(p, k, q.lista, r) : '')).join('');
   const previo = r._previo ? `<details class="qprev"><summary>Lo que ya dijiste antes (se usa igual)</summary><p>${escapeHtml(r._previo).replace(/\n/g, '<br>')}</p></details>` : '';
-  box.innerHTML = `<h2>Responder ${menuHtml(true)}</h2>${hint('juego', 'Toca lo que es verdad para ti. Lo que ya viene marcado vale la nota completa: si no tienes cabeza, escribe la tarea de una.')}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${juegoResumen()}</span></summary>${previo}${juegoHtml()}${extras}${hecho ? `<p class="btns">${attachHtml()}</p>` : ''}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen">${hecho ? 'Escribir de nuevo' : 'Escribir la tarea'}</button><span class="hint" id="q-st"></span>${hecho ? '' : attachHtml()}</p>${S.data.campos ? camposHtml() : ''}`;
+  box.innerHTML = `<h2>Responder ${menuHtml(true)}</h2>${hint('juego', 'Elige lo que coincida con tu experiencia.')}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${juegoResumen()}</span></summary>${previo}${juegoHtml()}${extras}${hecho ? `<p class="btns">${attachHtml()}</p>` : ''}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen">${hecho ? 'Escribir de nuevo' : 'Escribir la tarea'}</button><span class="hint" id="q-st" role="status"></span>${hecho ? '' : attachHtml()}</p>${S.data.campos ? camposHtml() : ''}`;
   wire();
   wireJuego();
   wireCampos();
@@ -169,7 +168,7 @@ function paint() {
   const adj = (S.data.materials || []).filter((m) => m.kind === 'adjunto');
   const attach = attachHtml();
   const canGen = answered || r._previo || adj.length;
-  box.innerHTML = `<h2>Responder ${menu}</h2>${hint('responder', 'Contesta con ideas, en el orden que quieras; el entregable se escribe con todo junto.')}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${answered}/${q.lista.length} respuestas</span></summary>${previo}${rows}${hecho ? `<p class="btns">${attach}</p>` : ''}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen" ${canGen ? '' : 'disabled'}>${hecho ? 'Generar de nuevo' : 'Generar entregable'}</button><span class="hint" id="q-st">${answered}/${q.lista.length} contestadas</span>${hecho ? '' : attach}</p>${S.data.campos ? camposHtml() : ''}`;
+  box.innerHTML = `<h2>Responder ${menu}</h2>${hint('responder', 'Contesta con ideas, en el orden que quieras; el entregable se escribe con todo junto.')}<details class="qfold" ${folded ? '' : 'open'}><summary><span class="sum">${answered}/${q.lista.length} respuestas</span></summary>${previo}${rows}${hecho ? `<p class="btns">${attach}</p>` : ''}</details><p class="btns"><button class="${folded ? '' : 'primary'}" id="q-gen" ${canGen ? '' : 'disabled'}>${hecho ? 'Generar de nuevo' : 'Generar entregable'}</button><span class="hint" id="q-st" role="status">${answered}/${q.lista.length} contestadas</span>${hecho ? '' : attach}</p>${S.data.campos ? camposHtml() : ''}`;
   wire();
   wireCampos();
   pintarEncargo();
@@ -205,6 +204,7 @@ function wire() {
     renderRubric();
   });
   $('#q-gen')?.addEventListener('click', async () => {
+    if (juego && !revisarSugerencias()) return;
     markHint(juego ? 'juego' : 'responder');
     if (paraClaudeCode(S.data)) { await prepararEncargo(); renderSteps(); return; } // presentación o Excel
     if (S.data.campos?.es && !(await confirmInline($('#q-gen'), juego ? '¿Escribir de nuevo? Lo editado en los campos se pierde.' : '¿Generar de nuevo? Lo editado en los campos se pierde.'))) return;
@@ -252,7 +252,7 @@ export async function addFollowUps(list) {
   await updateExtract(S.data.id, { preguntas: q });
   paint();
   note('Antes de generar, contesta lo que falta (abajo).');
-  document.querySelector('.q.extra')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.querySelector('.q.extra')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
 }
 
 export async function flushAnswers({ escribir = false } = {}) {

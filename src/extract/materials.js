@@ -76,9 +76,17 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
   // Tocar una lectura la abre aquí, en español, con sus Destacados y su versión corta (30-11,
   // pulido): si aún no está guardada, se guarda al tocarla (antes, "+ Guardar" y luego "✓ En la
   // memoria" para abrirla; el título llevaba a la página en inglés). El original, en su menú •••.
-  const leer = (m) => { const id = saved.get(normUrl(m.url)); return id ? `<a href="view.html?id=${encodeURIComponent(id)}&desde=${encodeURIComponent(S.data.id)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>` : `<a href="${escapeHtml(m.url)}" data-leer="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>`; };
+  const nombre = m => {
+    if (m.title && !/^https?:/.test(m.title) && !/^\S{45}/.test(m.title)) return escapeHtml(m.title);
+    try {
+      const u = new URL(m.url);
+      const archivo = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+      return escapeHtml((archivo.length < 50 && !/^\d+$|^download$/.test(archivo) && archivo.replace(/[-_]/g, ' ')) || u.hostname);
+    } catch { return 'Ver documento'; }
+  };
+  const leer = (m) => { const id = saved.get(normUrl(m.url)); return id ? `<a href="view.html?id=${encodeURIComponent(id)}&desde=${encodeURIComponent(S.data.id)}" target="_blank" rel="noreferrer">${nombre(m)}</a>` : `<a href="${escapeHtml(m.url).replace(/"/g, '&quot;')}" title="${escapeHtml(m.url).replace(/"/g, '&quot;')}" data-leer="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title)}" target="_blank" rel="noreferrer">${nombre(m)}</a>`; };
   const fileRow = (m, i) => `<li>
-    <div class="row"><span class="tag ${m.kind}">${KIND_ES[m.kind] || m.kind}</span>${m.kind === 'adjunto' ? `<b class="ttl">${escapeHtml(m.title)}</b>` : `<a href="${escapeHtml(m.download || m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>`}${m.error ? '<span class="tag">no se pudo leer</span>' : ''}${m.text ? `<button data-show="${i}">Ver</button>` : ''}${m.kind === 'adjunto' ? `<button class="drop" data-remove="${escapeHtml(m.url)}" aria-label="Quitar el archivo">${icon('close')}</button>` : ''}</div>
+    <div class="row"><span class="tag ${m.kind}">${KIND_ES[m.kind] || m.kind}</span>${m.kind === 'adjunto' ? `<b class="ttl">${escapeHtml(m.title)}</b>` : `<a href="${escapeHtml(m.download || m.url)}" target="_blank" rel="noreferrer">${nombre(m)}</a>`}${m.error ? '<span class="tag">no se pudo leer</span>' : ''}${m.text ? `<button data-show="${i}">Ver</button>` : ''}${m.kind === 'adjunto' ? `<button class="drop" data-remove="${escapeHtml(m.url)}" aria-label="Quitar el archivo">${icon('close')}</button>` : ''}</div>
     ${m.text ? `<div class="body" data-body="${i}" hidden></div>` : ''}</li>`;
   const labelOf = (m) => m.choice ? 'elegida' : m.prep ? 'preparación' : m.children?.length ? 'índice' : m.label ? m.label.toLowerCase() : (KIND_ES[m.kind] || m.kind);
   // Se puede guardar como lectura todo lo que tiene texto legible (tambien un documento de
@@ -89,7 +97,7 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
   // simulacro y desarrollo). Las paginas del modulo vuelven a "Otras paginas".
   const dropBtn = (m) => `<button class="drop" data-drop="${escapeHtml(m.url)}" data-title="${escapeHtml(m.title || '')}" aria-label="Quitar del material">${icon('close')}</button>`;
   const readRow = (m) => `<li>
-    <div class="row"><span class="tag ${m.kind} ${escapeHtml(labelOf(m))}">${escapeHtml(labelOf(m))}</span>${m.children?.length || !savable(m) ? `<a href="${escapeHtml(m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>` : leer(m)}${where(m)}${dropBtn(m)}</div>
+    <div class="row"><span class="tag ${m.kind} ${escapeHtml(labelOf(m))}">${escapeHtml(labelOf(m))}</span>${m.children?.length || !savable(m) ? `<a href="${escapeHtml(m.url).replace(/"/g, '&quot;')}" title="${escapeHtml(m.url).replace(/"/g, '&quot;')}" target="_blank" rel="noreferrer">${nombre(m)}</a>` : leer(m)}${where(m)}${dropBtn(m)}</div>
     ${m.children?.length ? `<details class="kids" data-url="${escapeHtml(normUrl(m.url))}" ${openKids.has(normUrl(m.url)) ? 'open' : ''}><summary>${m.prep ? 'Te manda a' : m.children.length + ' lecturas dentro'}</summary><ul>${m.children.map((c) => `<li><div class="row">${c.label ? `<span class="tag ${escapeHtml(c.label.toLowerCase())}">${escapeHtml(c.label.toLowerCase())}</span>` : ''}${leer(c)}${dropBtn(c)}</div></li>`).join('')}</ul></details>` : ''}</li>`;
   // El indice de "Ver" es el de la lista completa (S.data.materials), que es donde busca el visor.
   const items = [...files.map((m) => fileRow(m, S.data.materials.indexOf(m))), ...reads.map(readRow)].join('');
@@ -105,7 +113,7 @@ export async function renderMaterials(force = false, title = 'Material', onRedo 
     if (/\boptional\b/i.test(m.title)) return `${type} · opcional`;
     return type;
   };
-  const extraRow = (m) => `<li><div class="row"><span class="tag">${extraTag(m)}</span><a href="${escapeHtml(m.url)}" target="_blank" rel="noreferrer">${escapeHtml(m.title)}</a>${where(m)}<button data-include="${escapeHtml(m.url)}">Incluir</button></div></li>`;
+  const extraRow = (m) => `<li><div class="row"><span class="tag">${extraTag(m)}</span><a href="${escapeHtml(m.url).replace(/"/g, '&quot;')}" title="${escapeHtml(m.url).replace(/"/g, '&quot;')}" target="_blank" rel="noreferrer">${nombre(m)}</a>${where(m)}<button data-include="${escapeHtml(m.url)}">Incluir</button></div></li>`;
   const otherRow = (p) => `<li><div class="row"><span class="tag">${escapeHtml(S.data.module.name)}</span><a href="${escapeHtml(p.url)}" target="_blank" rel="noreferrer">${escapeHtml(p.title)}</a><button data-attach="${escapeHtml(p.slug)}">Incluir</button></div></li>`;
   const nExtra = extra.length + others.length;
   const week = nExtra ? `<details class="week others" ${othersOpen ? 'open' : ''}><summary>Más material (${nExtra})</summary><ul>${[...extra.map(extraRow), ...others.map(otherRow)].join('')}</ul></details>` : '';

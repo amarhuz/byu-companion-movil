@@ -4,6 +4,7 @@
 // Hoy, el plan del día, se quitó el 28-11: Daniel trabaja desde la lista, adelantando o
 // atrasándose, y el reparto no le servía. En el teléfono las dos vistas son pestañas abajo.
 
+import { catalogo, tituloBreve, asunto } from '../core/cursos.js';
 import { getSettings, saveSettings } from '../core/settings.js';
 import { humanError } from '../core/errores.js';
 import { todoSnapshot, listAnnouncements, listFeedback, listConversations, listCourses, courseGrade, isDelivered, parseItemUrl, sinEntrega } from '../core/canvas-api.js';
@@ -16,7 +17,7 @@ import { prepararCola, olvidarGenerado } from '../core/preparar.js';
 import { prepararAnuncio } from '../core/anuncio.js';
 import { probarModelo } from '../core/modelos.js';
 import { ask } from '../core/messaging.js';
-import { markDone } from '../core/canvas-write.js';
+import { confirmarLectura } from '../core/canvas-write.js';
 import { limpiarRestos } from '../core/limpieza.js';
 import { titulosEs, traducirTitulos } from '../core/titulos.js';
 import { icon } from '../ui/icons.js';
@@ -30,6 +31,20 @@ let items = [];
 let todoState = null; // null mientras no haya ninguna lectura, ni siquiera de la caché
 let refreshFailed = false;
 let courseFilter = ''; // '' = todos
+let matricula = [], cursos = [], filtros = {};
+let abiertas = false;
+let secuencia = 0;
+const periodo = () => origin + '/' + [...new Set(matricula.map(c => c.term || c.id))].sort().join('|');
+const deCurso = f => {
+  if (f.courseId) return cursos.find(c => c.id === String(f.courseId));
+  const conNombre = cursos.filter(c => c.name === f.course);
+  return conNombre.length === 1 ? conNombre[0] : null;
+};
+const elegido = f => !courseFilter || deCurso(f)?.id === courseFilter;
+const rotulo = (f, extra) => {
+  const txt = [cursos.length > 1 && deCurso(f)?.label, extra].filter(Boolean).join(' · ');
+  return txt ? `<span class="curso">${esc(txt)}</span>` : '';
+};
 let showDone = false;  // las entregadas, plegadas al final (se usan poco)
 let anns = [];          // anuncios de la instructora, los mas nuevos primero
 let showOldAnns = false; // los avisos ya vistos, plegados al final
@@ -69,16 +84,23 @@ async function init() {
       .catch((err) => { prepProgress = ''; paintStamp(); note('No se pudo rehacer la semana: ' + humanError(err)); });
   });
   $('#open-options').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
+  const { matriculaCache, filtrosCurso } = await chrome.storage.local.get(['matriculaCache', 'filtrosCurso']);
+  if (matriculaCache?.origin === origin) matricula = matriculaCache.cursos;
+  filtros = filtrosCurso || {};
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('#menu').open) { $('#menu').open = false; $('#menu summary').focus(); }
+  });
   const { todoCache, annCache, gradeCache, inboxCache, courseGradeCache, courseGoals, panelTab } = await chrome.storage.local.get(['todoCache', 'annCache', 'gradeCache', 'inboxCache', 'courseGradeCache', 'courseGoals', 'panelTab']);
   // La vista: la del enlace (#avisos, al volver de un aviso), o la última que se usó.
   tab = location.hash === '#avisos' ? 'avisos' : location.hash === '#tareas' ? 'tareas' : panelTab === 'avisos' ? 'avisos' : 'tareas';
   for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => {
+    sessionStorage.setItem('scroll:' + tab, String(scrollY));
     tab = b.dataset.tab;
     chrome.storage.local.set({ panelTab: tab });
     history.replaceState(history.state, '', '#' + tab); // sin perder de dónde se vino (plataforma.js)
-    window.scrollTo(0, 0);
-    render();
+    render().then(() => window.scrollTo(0, Number(sessionStorage.getItem('scroll:' + tab)) || 0));
   });
+  Object.assign(fechas, { annCache, gradeCache, inboxCache, courseGradeCache });
   if (annCache?.items) anns = annCache.items;
   if (gradeCache?.items) grades = gradeCache.items;
   if (inboxCache?.items) inbox = inboxCache.items;
@@ -92,7 +114,7 @@ async function init() {
     items = todoCache.items;
     stamp(todoCache.at);
   }
-  render(); // Avisos y una lista vacía confirmada también deben aparecer al volver.
+  await render(); // Avisos y una lista vacía confirmada también deben aparecer al volver.
   // Lo marcado o avanzado en otra pestaña (leída, visto, partes redactadas) se refleja aquí
   // solo, sin pulsar Actualizar. Mientras se prepara la semana, cada extracto guardado
   // dispararía un redibujo: se espera al final (prepararSemana redibuja una vez).
@@ -157,39 +179,48 @@ function paintWarning() {
   box.querySelector('span').textContent = problem + (date ? ' Última lista completa del ' + date + '.' : '');
 }
 
+let ultimaConsulta = 0;
+const fuentes = { annCache: 'Anuncios', gradeCache: 'Comentarios', inboxCache: 'Mensajes', courseGradeCache: 'Notas' };
+const fechas = {};
+async function actualizarAvisos(cs, at) {
+  const consultas = [
+    listAnnouncements(origin, { courses: cs || undefined }),
+    listFeedback(origin, cs || undefined), listConversations(origin),
+    cs ? Promise.all(cs.map(c => courseGrade(origin, c, goals[goalKey(c.id)]))) : Promise.reject()
+  ];
+  await Promise.all(Object.keys(fuentes).map(async (key, i) => {
+    const datos = await consultas[i].catch(() => null);
+    if (at !== ultimaConsulta) return;
+    const fallo = !datos;
+    if (key === 'courseGradeCache') notasGuardadas = fallo;
+    const previo = fechas[key] || {};
+    const cache = { origin, at: fallo ? previo.at : at, items: datos || previo.items || [], stale: fallo };
+    fechas[key] = cache;
+    if (datos) [() => { anns = datos; }, () => { grades = datos; }, () => { inbox = datos; }, () => { courseGrades = datos; }][i]();
+    await chrome.storage.local.set({ [key]: cache });
+    if (at === ultimaConsulta) soonRender();
+  }));
+}
+
 async function refresh() {
   if ($('#refresh').disabled) return;
   $('#retry').disabled = true;
   $('#refresh').disabled = true;
   $('#stamp').textContent = 'Leyendo Canvas…';
   try {
-    // Los cursos una sola vez; lo demas a la vez: Actualizar tarda lo que la peticion mas
-    // lenta, no la suma. Lo pendiente manda (si falla, se avisa); el resto, si falla, se
-    // queda con lo de antes.
     const at = Date.now();
+    ultimaConsulta = at;
     const cs = await listCourses(origin).catch(() => null);
-    const [todo, a, g, m, cg] = await Promise.allSettled([
-      todoSnapshot(origin, { courses: cs, previous: todoState }),
-      listAnnouncements(origin, { courses: cs || undefined }),
-      listFeedback(origin, cs || undefined),
-      listConversations(origin),
-      cs ? Promise.all(cs.map((c) => courseGrade(origin, c, goals[goalKey(c.id)]))) : Promise.reject(new Error('sin cursos'))
-    ]);
-    if (todo.status === 'rejected') throw todo.reason;
-    const put = { todoCache: todo.value };
-    if (a.status === 'fulfilled') { anns = a.value; put.annCache = { at, items: anns }; } else console.warn('[BYU Companion] anuncios:', a.reason?.message);
-    if (g.status === 'fulfilled') { grades = g.value; put.gradeCache = { at, items: grades }; } else console.warn('[BYU Companion] calificaciones:', g.reason?.message);
-    if (m.status === 'fulfilled') { inbox = m.value; put.inboxCache = { at, items: inbox }; } else console.warn('[BYU Companion] mensajes:', m.reason?.message);
-    notasGuardadas = cg.status !== 'fulfilled';
-    if (!notasGuardadas) courseGrades = cg.value;
-    put.courseGradeCache = { origin, at, items: courseGrades, stale: notasGuardadas };
-    await chrome.storage.local.set(put);
-    todoState = todo.value;
+    if (cs) matricula = cs;
+    const todo = await todoSnapshot(origin, { courses: cs, previous: todoState });
+    await chrome.storage.local.set({ todoCache: todo, ...(cs ? { matriculaCache: { origin, cursos: cs } } : {}) });
+    todoState = todo;
     items = todoState.items;
     refreshFailed = false;
     stamp(todoState.at);
     note('');
-    render();
+    await render();
+    actualizarAvisos(cs, at).catch(() => { notasGuardadas = true; soonRender(); });
     if (!todoState.partial) prepararSemana();
   } catch (err) {
     refreshFailed = true;
@@ -330,6 +361,7 @@ async function huella() {
 }
 
 async function render() {
+  const turno = ++secuencia;
   lastHuella = await huella();
   readMarks = (await chrome.storage.local.get('readMarks')).readMarks || {};
   // La marca de la extension vale para lecturas y tambien para tramites y opcionales que
@@ -339,27 +371,39 @@ async function render() {
   // Lo guardado antes del 08-12 puede traer la dirección de la entrega (".../submissions/…"): la de la
   // tarea, que es con la que se marca.
   for (const it of items) { it.url = sinEntrega(it.url); if (!('canvasHecho' in it)) it.canvasHecho = !!it.submitted; it.submitted = it.canvasHecho || (marcable(it) && !!readMarks[it.url]); }
-  if (tab === 'tareas' && !refreshFailed && !todoState?.partial) await attachOrder();
+  if (turno !== secuencia) return;
+  if (tab === 'tareas' && !refreshFailed && todoState && !todoState.partial && ordenando !== items) {
+    ordenando = items;
+    attachOrder(items).then(cambio => { if (cambio) soonRender(); });
+  }
   paintWarning();
   renderCourses();
-  for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const b of document.querySelectorAll('[data-tab]')) { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-pressed', String(b.dataset.tab === tab)); }
   const titulo = tab === 'avisos' ? 'Avisos' : 'Tareas';
   const t = $('#titulo'); if (t) t.textContent = titulo;
   document.title = globalThis.BYU_MOVIL ? titulo : 'Qué toca';
   pintarInsignia();
   if (tab === 'avisos') titulos = await titulosEs().catch(() => ({}));
-  return tab === 'avisos' ? renderAvisos() : renderTareas();
+  if (turno === secuencia) return tab === 'avisos' ? renderAvisos() : renderTareas(turno);
 }
 
 // El orden del modulo de Canvas en cada elemento (una llamada por curso, guardada un
 // dia): dentro de cada dia, las tareas van como el curso las pone.
-async function attachOrder() {
+let ordenando;
+async function attachOrder(items) {
   const courses = [...new Set(items.map((it) => it.courseId).filter(Boolean))];
   const orders = {};
   // Las rutas de lo pendiente: si el orden guardado no las conoce, se vuelve a leer (carga.js).
   const pend = (c) => items.filter((it) => it.courseId === c && !it.submitted && !it.excused).map((it) => pathKey(it.url));
   await Promise.all(courses.map(async (c) => { orders[c] = await moduleOrder(origin, c, pend(c)).catch(() => ({})); }));
-  for (const it of items) it.orden = orders[it.courseId]?.[pathKey(it.url)] ?? null;
+  let cambio = false;
+  for (const it of items) {
+    const n = orders[it.courseId]?.[pathKey(it.url)] ?? null;
+    if (n !== (it.orden ?? null)) cambio = true;
+    it.orden = n;
+  }
+  return cambio;
+
 }
 
 // Avance de cada tarea pendiente segun lo guardado en la Memoria (esqueleto, partes
@@ -369,12 +413,14 @@ async function avances(work) {
   const tasks = work.filter((it) => (it.kind === 'Tarea' || it.kind === 'Discusión') && !isTramite(it.title));
   if (!tasks.length) return out;
   const index = await listExtracts();
-  await Promise.all(tasks.map(async (it) => {
-    const e = index.find((x) => sameUrl(x.url) === sameUrl(it.url));
-    if (!e) return;
-    const data = await getExtract(e.id).catch(() => null);
+  const porUrl = new Map(index.map(e => [sameUrl(e.url), 'extract:' + e.id]));
+  const key = it => porUrl.get(sameUrl(it.url));
+  const keys = [...new Set(tasks.map(key).filter(Boolean))];
+  const datos = keys.length ? await chrome.storage.local.get(keys) : {};
+  for (const it of tasks) {
+    const data = datos[key(it)];
     if (data) out[it.key] = { progreso: avanceDe(data), estado: estadoEntregable(data) };
-  }));
+  }
   return out;
 }
 
@@ -384,9 +430,9 @@ const KIND_ICON = { Tarea: 'tarea', 'Discusión': 'discusion', Cuestionario: 'cu
 const CHEV = '<svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5 6.5 6.5l-5 5"/></svg>';
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-async function renderTareas() {
+async function renderTareas(turno) {
   const snapshot = todoState;
-  const list = items.filter((it) => !courseFilter || it.course === courseFilter);
+  const list = items.filter(elegido);
   const pending = list.filter((it) => !it.submitted && !it.excused);
   const done = list.filter((it) => it.submitted || it.excused);
   const [avance, settings] = await Promise.all([avances(pending), getSettings()]);
@@ -396,11 +442,13 @@ async function renderTareas() {
   const dated = pending.filter((it) => at(it) > now);
   const undated = pending.filter((it) => !Number.isFinite(at(it)));
   const fila = (it) => filaTarea(it, now, avance[it.key] || {});
-  const out = [modelNotice(), askGatheringDay(settings)];
-  if (late.length) out.push(grupo('Atrasadas', sortWork(late).map(fila), 'late'));
+  const out = [modelNotice()];
+  const atrasadas = late.length ? `<details id="atrasadas" ${abiertas || !dated.length ? 'open' : ''}><summary class="retraso">Atrasadas · ${late.length}</summary>${grupo('Revisar en Canvas', sortWork(late).map(fila), 'late')}</details>` : '';
   const dias = new Map();
   for (const it of sortWork(dated)) { const d = dayStart(at(it)); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(it); }
-  for (const [d, its] of dias) out.push(grupo(diaDe(d, now), its.map(fila), d === dayStart(now) ? 'today' : ''));
+  const grupos = [...dias].map(([d, its]) => grupo(diaDe(d, now), its.map(fila), d === dayStart(now) ? 'today' : ''));
+  out.push(grupos.shift() || '', atrasadas, ...grupos);
+  out.push(askGatheringDay(settings));
   if (undated.length) out.push(grupo('Sin fecha', sortWork(undated).map(fila)));
   if (!pending.length && !refreshFailed && !todoState?.partial) {
     const confirmed = todoState?.at && (todoState.items.length || todoState.partial === '');
@@ -411,7 +459,7 @@ async function renderTareas() {
     out.push(`<p class="discreto"><button class="link" id="toggle-done">${showDone ? 'Ocultar las entregadas' : `Ver las entregadas (${done.length})`}</button></p>`);
     if (showDone) out.push(grupo('Completadas', [...done].sort((a, b) => (b.due ? Date.parse(b.due) : 0) - (a.due ? Date.parse(a.due) : 0)).map((it) => filaTarea(it, now, 0)), 'done'));
   }
-  if (tab !== 'tareas' || snapshot !== todoState) return;
+  if (turno !== secuencia || tab !== 'tareas' || snapshot !== todoState) return;
   $('#out').innerHTML = out.join('');
   wire();
   programarPlazos(now);
@@ -436,10 +484,10 @@ function actualizarPlazos() {
   clearTimeout(timerPlazos);
   if (document.hidden || tab !== 'tareas') return;
   const now = Date.now();
-  if (diaPintado !== dayStart(now)) return renderTareas();
+  if (diaPintado !== dayStart(now)) return renderTareas(secuencia);
   for (const el of document.querySelectorAll('#out [data-plazo]')) {
     const p = plazo(+el.dataset.plazo, now);
-    if (p.late !== el.classList.contains('late')) return renderTareas();
+    if (p.late !== el.classList.contains('late')) return renderTareas(secuencia);
     const texto = textoPlazo(p);
     if (el.textContent !== texto) el.textContent = texto;
     el.classList.toggle('soon', !p.late && (p.hoy || !!p.aviso));
@@ -459,9 +507,10 @@ function askGatheringDay(settings) {
   const seen = new Set();
   const out = [];
   for (const it of items) {
-    if (it.kind !== 'Gathering' || !it.courseId || seen.has(it.courseId) || settings.gatheringDay?.[it.courseId] != null) continue;
+    if (it.kind !== 'Gathering' || !it.courseId || seen.has(it.courseId) || !elegido(it) || it.submitted) continue;
     seen.add(it.courseId);
-    out.push(`<p class="ask">¿Qué día es el Gathering de ${esc(shortCourse(it.course))}? <span class="chips">${[1, 2, 3, 4, 5].map((d) => `<button data-gday="${d}" data-course="${esc(it.courseId)}">${WEEKDAYS[d]}</button>`).join('')}</span></p>`);
+    const d = settings.gatheringDay?.[it.courseId];
+    out.push(`<details class="ask" ${d == null ? 'open' : ''}><summary>Gathering · ${esc(deCurso(it)?.label)} · ${d == null ? 'Elige el día' : WEEKDAYS[d]}</summary><span class="chips">${WEEKDAYS.map((dia, k) => `<button aria-pressed="${k === d}" data-gday="${k}" data-course="${esc(it.courseId)}">${dia}</button>`).join('')}</span></details>`);
   }
   return out.join('');
 }
@@ -488,6 +537,7 @@ function filaTarea(it, now, a) {
   const k = isTramite(it.title) && it.kind !== 'Gathering' ? 'tramite' : KIND_ICON[it.kind] || 'tarea';
   const canOpen = !!(it.ref || parseItemUrl(it.url));
   const tipo = isTramite(it.title) && it.kind !== 'Gathering' ? 'Trámite' : it.kind + (isOpcional(it.title) ? ' · opcional' : '');
+  const { titulo, semana } = tituloBreve(it.title);
   const meta = [tipo];
   if (it.points) meta.push(`${it.points} pts`);
   const p = done ? null : plazo(due, now);
@@ -495,7 +545,7 @@ function filaTarea(it, now, a) {
   const tiempo = p ? `<span class="${clase}" data-plazo="${due}">${textoPlazo(p)}</span>` : '';
   const lado = done ? `<span class="ok">${doneLabel(it)}</span>` : '';
   const attrs = canOpen ? `href="#" data-open="${esc(it.url)}"` : `href="${esc(it.url)}" target="_blank" rel="noreferrer"`;
-  return `<a class="fila${done ? ' done' : ''}" ${attrs}${marcaDe(it)}><span class="k k-${k}">${icon(k)}</span><span class="cuerpo"><span class="t">${esc(it.title)}</span><span class="m">${esc(meta.join(' · '))}${tiempo}${done ? '' : estadoDe(it, a)}</span></span><span class="lado">${lado}</span>${CHEV}</a>`;
+  return `<a class="fila${done ? ' done' : ''}" ${attrs}${marcaDe(it)}><span class="k k-${k}">${icon(k)}</span><span class="cuerpo">${rotulo(it, semana)}<span class="t" title="${esc(it.title)}">${esc(titulo)}</span><span class="m">${esc(meta.join(' · '))}${tiempo}${done ? '' : estadoDe(it, a)}</span></span><span class="lado">${lado}</span>${CHEV}</a>`;
 }
 
 // Lo que se marca deslizando la fila (teléfono): lecturas, devocionales, trámites y opcionales, como
@@ -566,6 +616,14 @@ async function useNewerModel() {
 }
 
 function wire() {
+  for (const f of document.querySelectorAll('.fila[data-marca]')) {
+    const b = document.createElement('button');
+    b.className = 'marca-directa';
+    b.textContent = f.dataset.hecha === '1' ? 'Quitar marca' : f.dataset.tipo === 'aviso' ? 'Marcar visto' : 'Marcar leída';
+    b.onclick = () => marcarFila(f);
+    f.after(b);
+  }
+  $('#atrasadas')?.addEventListener('toggle', e => { abiertas = e.target.open; });
   for (const form of document.querySelectorAll('form[data-goal]')) form.addEventListener('submit', guardarMeta);
   $('#model-use')?.addEventListener('click', useNewerModel);
   $('#model-later')?.addEventListener('click', async () => { await ask('model-dismiss').catch(() => {}); modelUpdate = null; render(); });
@@ -587,9 +645,9 @@ function wire() {
 // Las calificaciones con comentario del grader van en la misma lista, como un anuncio mas.
 function noticeList() {
   return [
-    ...grades.filter((g) => !courseFilter || g.course === courseFilter).map((g) => ({ ...g, grade: true, key: 'grade:' + g.id, posted: g.gradedAt })),
-    ...inbox.filter((m) => !courseFilter || m.course === courseFilter).map((m) => ({ ...m, msg: true, key: 'msg:' + m.id, posted: m.at })),
-    ...anns.filter((a) => !courseFilter || a.course === courseFilter).map((a) => ({ ...a, key: a.url }))
+    ...grades.filter(elegido).map((g) => ({ ...g, grade: true, key: 'grade:' + g.id, posted: g.gradedAt })),
+    ...inbox.filter(elegido).map((m) => ({ ...m, msg: true, key: 'msg:' + m.id, posted: m.at })),
+    ...anns.filter(elegido).map((a) => ({ ...a, key: a.url }))
   ].sort((a, b) => Date.parse(b.posted || 0) - Date.parse(a.posted || 0));
 }
 
@@ -604,8 +662,15 @@ function renderAvisos() {
   const fresh = list.filter((a) => !isSeen(a));
   const seen = list.filter((a) => isSeen(a) && now - Date.parse(a.posted || 0) < SEEN_DAYS * DAY);
   const fila = (a) => a.grade ? gradeRow(a) : a.msg ? msgRow(a) : annRow(a);
-  const out = [notaDelCurso()];
-  out.push(fresh.length ? grupo('Sin ver', fresh.map(fila)) : '<p class="empty">Nada nuevo. Cuando la instructora publique un anuncio, te califiquen o te escriban, aparece aquí.</p>');
+  const resumen = notaDelCurso();
+  const info = Object.entries(fuentes).map(([k, nombre]) => {
+    const f = fechas[k];
+    return nombre + ' · ' + (f?.at ? new Date(f.at).toLocaleString('es', {dateStyle:'short',timeStyle:'short'}) : 'sin actualizar') + (f?.stale ? ' · pendiente' : '');
+  });
+  const parcial = Object.keys(fuentes).some(k => !fechas[k]?.at || fechas[k]?.stale || fechas[k].at < (todoState?.at || 0));
+  const out = [cursos.length > 1 && !courseFilter && resumen ? `<details class="grades" id="resumen" ${$('#resumen')?.open ? 'open' : ''}><summary>Calificaciones · ${courseGrades.length} cursos</summary>${resumen}</details>` : resumen];
+  out.push(`<details class="discreto"><summary>${parcial ? 'Hay secciones pendientes de actualizar' : 'Última actualización por sección'}</summary>${info.map(t => `<p>${esc(t)}</p>`).join('')}</details>`);
+  out.push(fresh.length ? grupo('Sin ver', fresh.map(fila)) : parcial ? '' : '<p class="empty">Nada nuevo. Cuando la instructora publique un anuncio, te califiquen o te escriban, aparece aquí.</p>');
   if (seen.length) {
     out.push(`<p class="discreto"><button class="link" id="toggle-anns">${showOldAnns ? 'Ocultar los vistos' : `Ver los vistos (${seen.length})`}</button></p>`);
     if (showOldAnns) out.push(grupo('Vistos', seen.map(fila), 'done'));
@@ -614,7 +679,7 @@ function renderAvisos() {
   wire();
   // Los títulos de anuncios y mensajes, en español (02-12): los que falten se traducen una vez y la
   // lista se repinta con ellos.
-  const sinEs = list.filter((a) => !a.grade).map((a) => (a.msg ? a.subject : a.title)).filter((t) => t && !titulos[t.trim()]);
+  const sinEs = list.filter((a) => !a.grade).map((a) => (a.msg ? asunto(a.subject) : a.title)).filter((t) => t && !titulos[t.trim()]);
   if (sinEs.length) traducirTitulos(sinEs).then((n) => { if (n) soonRender(); }).catch(() => {});
 }
 
@@ -639,19 +704,19 @@ const fechaMovil = (iso) => (iso ? `<span class="solo-movil">· ${esc(corta(iso)
 function gradeRow(g) {
   const vis = !!readMarks[g.key];
   const meta = `Nota ${g.score ?? '?'}${g.points != null ? ' / ' + g.points : ''}`; // quién califica no dice nada
-  return `<a class="fila${vis ? ' done' : ''}" href="#" data-open="${esc(g.url)}" data-marca="${esc(g.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-nota">${icon('nota')}</span><span class="cuerpo"><span class="t">${esc(g.title)}</span><span class="m">${esc(meta)}${fechaMovil(g.gradedAt)}</span></span><span class="lado">${fechaAncha(g.gradedAt)}</span>${CHEV}</a>`;
+  return `<a class="fila${vis ? ' done' : ''}" href="#" data-open="${esc(g.url)}" data-marca="${esc(g.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-nota">${icon('nota')}</span><span class="cuerpo">${rotulo(g)}<span class="t">${esc(g.title)}</span><span class="m">${esc(meta)}${fechaMovil(g.gradedAt)}</span></span><span class="lado">${fechaAncha(g.gradedAt)}</span>${CHEV}</a>`;
 }
 
 // Un mensaje de la bandeja: asunto, de quién, y abre la vista del mensaje en la extensión.
 function msgRow(m) {
   const vis = !!readMarks[m.key];
-  return `<a class="fila${vis ? ' done' : ''}" href="#" data-msg="${esc(m.id)}" data-marca="${esc(m.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-mensaje">${icon('mail')}</span><span class="cuerpo">${tituloHtml(m.subject)}<span class="m">${esc(['Mensaje', m.from].filter(Boolean).join(' · '))}${fechaMovil(m.at)}</span></span><span class="lado">${fechaAncha(m.at)}</span>${CHEV}</a>`;
+  return `<a class="fila${vis ? ' done' : ''}" href="#" data-msg="${esc(m.id)}" data-marca="${esc(m.key)}" data-tipo="aviso" data-hecha="${vis ? 1 : 0}"><span class="k k-mensaje">${icon('mail')}</span><span class="cuerpo">${rotulo(m)}${tituloHtml(asunto(m.subject))}<span class="m"><span class="remitente">${esc(['Mensaje', m.from?.split(', ')[0]].filter(Boolean).join(' · '))}</span>${fechaMovil(m.at)}</span></span><span class="lado">${fechaAncha(m.at)}</span>${CHEV}</a>`;
 }
 
 function annRow(a) {
   const seen = !!readMarks[a.url];
   const extra = [a.videos ? `${a.videos} video${a.videos > 1 ? 's' : ''}` : '', a.chars ? '' : 'solo video'].filter(Boolean);
-  return `<a class="fila${seen ? ' done' : ''}" href="#" data-open="${esc(a.url)}" data-marca="${esc(a.url)}" data-tipo="aviso" data-hecha="${seen ? 1 : 0}"><span class="k k-anuncio">${icon('anuncio')}</span><span class="cuerpo">${tituloHtml(a.title)}<span class="m">${esc(['Anuncio', ...extra].join(' · '))}${fechaMovil(a.posted)}</span></span><span class="lado">${fechaAncha(a.posted)}</span>${CHEV}</a>`;
+  return `<a class="fila${seen ? ' done' : ''}" href="#" data-open="${esc(a.url)}" data-marca="${esc(a.url)}" data-tipo="aviso" data-hecha="${seen ? 1 : 0}"><span class="k k-anuncio">${icon('anuncio')}</span><span class="cuerpo">${rotulo(a)}${tituloHtml(a.title)}<span class="m">${esc(['Anuncio', ...extra].join(' · '))}${fechaMovil(a.posted)}</span></span><span class="lado">${fechaAncha(a.posted)}</span>${CHEV}</a>`;
 }
 
 // Lo hecho no "vencio": se dice que esta entregada, calificada o revisada. El rojo se queda
@@ -679,7 +744,7 @@ const goalKey = (id) => `${origin}/courses/${id}`;
 const num = (n) => n.toLocaleString('es', { maximumFractionDigits: 2 });
 
 function notaDelCurso() {
-  const list = courseGrades.filter((g) => !courseFilter || g.course === courseFilter);
+  const list = courseGrades.filter(elegido);
   if (!list.length) return '';
   const label = notasGuardadas ? 'Última nota guardada de Canvas' : 'Nota actual de Canvas';
   return `<section class="grades"><strong>${label}</strong>${list.map((g) => {
@@ -696,7 +761,7 @@ function notaDelCurso() {
         line = `Estimación al ${num(goal)} % · ${diff} con ${num(e.total)} pts publicados.`;
       } else line = g.weighted ? 'Curso ponderado. No se estiman puntos.' : 'Sin datos suficientes para estimar puntos.';
     }
-    return `<div class="grade"><div class="gh"><b>${esc(shortCourse(g.course))}</b><span class="now">${score}</span>${g.grade ? `<span class="letter">${esc(g.grade)}</span>` : ''}</div>
+    return `<div class="grade"><div class="gh"><b>${esc(deCurso(g)?.label || shortCourse(g.course))}</b><span class="now">${score}</span>${g.grade ? `<span class="letter">${esc(g.grade)}</span>` : ''}</div>
       <details class="goal"><summary>${minimum ? 'Mínimo para avanzar · C (74 %)' : personal ? '' : 'Fijar mi meta'}${personal ? (minimum ? '<br>' : '') + 'Mi meta · ' + num(personal) + ' %' : ''}</summary>
         <form data-goal="${esc(g.courseId)}"><label>Meta (%) <input type="number" inputmode="decimal" required min="0.01" max="100" step="0.01" value="${goal || ''}"></label>
         <button type="submit" class="primary">Guardar</button>${personal ? '<button type="submit" name="remove" formnovalidate>Quitar</button>' : ''}</form>
@@ -720,21 +785,24 @@ async function guardarMeta(event) {
 }
 
 function renderCourses() {
-  const ids = new Map();
-  for (const it of items) if (it.course && it.courseId) ids.set(it.course, it.courseId);
-  const names = [...ids.keys()].sort();
-  if (!ids.has(courseFilter) || names.length < 2) courseFilter = '';
-  // Modulos del curso y correo institucional, en el menu. Con un solo curso no hace falta
-  // nombrarlo; con varios, un enlace por curso (o solo el filtrado).
-  const modules = (name) => `<a href="${origin}/courses/${ids.get(name)}/modules" target="_blank" rel="noreferrer">${names.length < 2 ? 'Módulos del curso' : 'Módulos · ' + esc(shortCourse(name))} ${icon('external')}</a>`;
-  // El correo institucional, solo en la computadora: en el teléfono no se usa (Daniel, 30-11).
-  const mail = `<a class="solo-extension" href="https://outlook.office365.com/mail/" target="_blank" rel="noreferrer">Correo institucional ${icon('external')}</a>`;
-  $('#menu-links').innerHTML = (courseFilter ? [courseFilter] : names).map(modules).join('') + mail;
-  // El filtro por curso solo tiene sentido con dos o mas.
-  if (names.length < 2) { $('#courses').innerHTML = ''; return; }
-  $('#courses').innerHTML = [['', 'Todos'], ...names.map((n) => [n, n])]
-    .map(([v, l]) => `<button data-course="${esc(v)}" class="${v === courseFilter ? 'on' : ''}">${esc(l)}</button>`).join('');
-  for (const b of $('#courses').querySelectorAll('button')) b.addEventListener('click', () => { courseFilter = b.dataset.course; render(); });
+  cursos = catalogo(matricula, [...items, ...anns, ...grades, ...inbox, ...courseGrades]);
+  courseFilter = cursos.length > 1 && cursos.some(c => c.id === filtros[periodo()]) ? filtros[periodo()] : '';
+  const modules = c => `<a href="${esc(origin)}/courses/${encodeURIComponent(c.id)}/modules" target="_blank" rel="noreferrer">Módulos · ${esc(c.label)} ${icon('external')}</a>`;
+  $('#menu-links').innerHTML = cursos.filter(c => !courseFilter || c.id === courseFilter).map(modules).join('') +
+    `<a class="solo-extension" href="https://outlook.office365.com/mail/" target="_blank" rel="noreferrer">Correo institucional ${icon('external')}</a>`;
+  const html = cursos.length < 2 ? '' : `<select aria-label="Curso"><option value="">Todos los cursos</option>${cursos.map(c => `<option value="${esc(c.id)}" title="${esc(c.name)}">${esc(c.label)}</option>`).join('')}</select>`;
+  const box = $('#courses');
+  if (box.dataset.lista !== html) {
+    box.innerHTML = html;
+    box.dataset.lista = html;
+    box.onchange = e => {
+      filtros[periodo()] = e.target.value;
+      chrome.storage.local.set({ filtrosCurso: filtros });
+      render();
+      window.scrollTo(0, 0);
+    };
+  }
+  if (box.firstChild) box.firstChild.value = courseFilter;
 }
 
 // ---------- Abrir el extracto ----------
@@ -850,7 +918,7 @@ function deslizarFilas() {
   }, true);
 }
 
-async function marcarFila(f) {
+async function marcarFila(f, deshaciendo = false) {
   const key = f.dataset.marca;
   const lectura = f.dataset.tipo === 'lectura';
   const m = (await chrome.storage.local.get('readMarks')).readMarks || {};
@@ -866,7 +934,21 @@ async function marcarFila(f) {
   await chrome.storage.local.set({ readMarks: m });
   // El mismo "Mark done" en Canvas que da su botón (lo único que se escribe en Canvas).
   const ref = lectura ? parseItemUrl(key) : null;
-  if (ref?.kind === 'pages') markDone(ref.origin, ref.courseId, key, on).catch((err) => note('No se pudo marcar en Canvas: ' + humanError(err)));
+  if (ref?.kind === 'pages') confirmarLectura(ref, key, on).catch((err) => note('No se pudo marcar en Canvas: ' + humanError(err)));
+  if (!deshaciendo) {
+    $('#deshacer')?.remove();
+    const barra = document.createElement('div');
+    barra.id = 'deshacer';
+    barra.setAttribute('role', 'status');
+    barra.innerHTML = `${on ? 'Marcado' : 'Marca quitada'} <button>Deshacer</button>`;
+    barra.querySelector('button').onclick = async () => {
+      barra.remove();
+      const { readMarks = {} } = await chrome.storage.local.get('readMarks');
+      if (!!readMarks[key] === on) await marcarFila(f, true);
+    };
+    document.body.append(barra);
+    setTimeout(() => barra.remove(), 9000);
+  }
   render();
 }
 

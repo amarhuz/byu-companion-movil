@@ -21,7 +21,7 @@ async function init() {
   $('#q').addEventListener('input', () => { query = fold($('#q').value.trim()); render(); });
   // Buscar por significado: la nube vectoriza la pregunta y Supabase devuelve lo mas parecido.
   $('#q-sem').addEventListener('click', semanticSearch);
-  $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') semanticSearch(); });
+  // Solo el botón explícito comparte la consulta con la nube.
   render();
   seed().catch((err) => console.warn('[BYU Companion] Resource Center:', humanError(err)));
 }
@@ -59,7 +59,7 @@ function render() {
   $('#count').textContent = items.length ? `${items.length} guardadas` : '';
   // Por título (y curso y tipo), sin acentos ni mayúsculas, con todas las palabras en cualquier orden.
   const words = query.split(/\s+/).filter(Boolean);
-  const list = query ? items.filter((e) => { const t = fold(e.title + ' ' + e.course + ' ' + (e.kind || '')); return words.every((w) => t.includes(w)); }) : items;
+  const list = query ? items.filter((e) => { const t = fold(e.title + ' ' + e.course + ' ' + (e.kind || '') + (e.week ? ` semana ${e.week} W${String(e.week).padStart(2,'0')}` : '')); return words.every((w) => t.includes(w)); }) : items;
   if (!list.length) { $('#out').innerHTML = `<p class="empty">${items.length ? 'Nada coincide con la búsqueda.' : 'Todavía no hay nada guardado. Se guarda solo lo que abres desde Tareas; cualquier otra página, con el menú del botón derecho → Guardar esta página.'}</p>`; return; }
   const byCourse = new Map();
   for (const it of list) { const c = it.course || 'Otras páginas'; if (!byCourse.has(c)) byCourse.set(c, []); byCourse.get(c).push(it); }
@@ -100,7 +100,7 @@ function render() {
         return `<h4>${w ? 'Semana ' + w : 'Sin semana'}${weekRange(weekDue)}</h4><ul>${ws.map((e) => row(e, weekDue)).join('')}</ul>`;
       }).join('');
     }
-    const open = openNow.has(course) ? openNow.get(course) : ((on && !imported) || !!query);
+    const open = !!query || (openNow.has(course) ? openNow.get(course) : ((on && !imported) || !!query));
     return `<details class="course" data-course="${esc(course)}" ${open ? 'open' : ''}><summary>${esc(course)}<span class="n">· ${l.length}</span>${imported ? '<span class="rc">para todos los cursos</span>' : on ? '' : `<span class="old">${l.some((e) => e.dueAt) ? 'pasado' : 'próximo'}</span>`}<span class="year">${imported ? '' : year}</span></summary><div class="body">${body}</div></details>`;
   }).join('');
   for (const b of $('#out').querySelectorAll('[data-del]')) {
@@ -129,6 +129,7 @@ async function semanticSearch() {
   out.innerHTML = '<p class="empty">Buscando por significado…</p>';
   try {
     const hits = await ask('cloud-search', { query: q, k: 10 });
+    if ($('#q').value.trim() !== q) return;
     if (!hits.length) { out.innerHTML = '<p class="empty">Nada parecido en la memoria.</p>'; return; }
     out.innerHTML = `<h2>Por significado: “${esc(q)}”</h2><ul class="sem">` + hits.map((h) => `<li><a href="../extract/view.html?id=${encodeURIComponent(h.key.replace(/^extract:/, ''))}" target="_blank" rel="noreferrer">${esc(h.title || h.key)}</a><span class="tag ${esc(h.kind)}">${esc(h.kind)}</span><span class="src">${esc(h.course)}</span></li>`).join('') + '</ul><p class="empty"><button class="ghost" id="q-back">Volver a la lista</button></p>';
     $('#q-back').addEventListener('click', () => { query = ''; $('#q').value = ''; render(); });

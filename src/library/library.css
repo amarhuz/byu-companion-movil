@@ -70,3 +70,9 @@ html.movil li .day { font-size: 0.765rem; color: var(--soft); text-align: left; 
 html.movil li .day:not(:empty)::before { content: "· "; }
 html.movil li .del, html.movil ul.sem .src { display: none; }
 html.movil ul.sem { background: var(--surface); border-radius: 12px; padding-left: 16px; }
+
+html.movil .acts { flex-wrap: wrap; }
+html.movil #q { min-width: 100%; min-height: 44px; }
+#q-sem { max-width: 100%; white-space: normal; min-height: 44px; }
+
+html.movil #q-sem { white-space: normal; height: auto; font-size: var(--fs-2); }

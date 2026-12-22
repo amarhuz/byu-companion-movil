@@ -52,3 +52,19 @@ export async function markDone(origin, courseId, url, done) {
   if (!r.ok) throw new Error(`Canvas respondió ${r.status} al marcar.`);
   return true;
 }
+
+// Solo para acciones explícitas del usuario. Serializar también Deshacer.
+const envios = new Map();
+export function confirmarLectura(ref, url, on) {
+  const key = 'marcaCanvas:' + url;
+  const anterior = envios.get(url) || Promise.resolve();
+  const actual = anterior.catch(() => {}).then(async () => {
+    await chrome.storage.local.set({ [key]: { on } });
+    await markDone(ref.origin, ref.courseId, url, on);
+    await chrome.storage.local.remove(key);
+  });
+  envios.set(url, actual);
+  const terminar = () => { if (envios.get(url) === actual) envios.delete(url); };
+  actual.then(terminar, terminar);
+  return actual;
+}

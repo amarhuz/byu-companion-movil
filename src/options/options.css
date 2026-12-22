@@ -99,3 +99,8 @@ header .back { margin: 0 0 6px -4px; }
 #backup-conflicts { max-height: 12rem; overflow: auto; padding-left: 1.4em; }
 #backup-collisions label { display: flex; align-items: baseline; gap: 8px; }
 #memoria button, #backup-course { min-height: 44px; }
+
+@media (max-width: 600px) {
+  .status-list li { grid-template-columns: 12px minmax(0,1fr); gap: 2px 10px; overflow-wrap: anywhere; }
+  .status-list li .hint { grid-column: 2; white-space: normal; }
+}

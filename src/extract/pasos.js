@@ -99,6 +99,9 @@ export function irPaso(n) {
   paso = n;
   apuntar('paso', n);
   pintar();
+  const destino = [...document.querySelectorAll('.jg-card.actual h3, #brief h2, #outline h2, #outline .post, #rubric h2, #entrega h2')].find(el => el.offsetHeight) || $('#steps');
+  destino.tabIndex = -1;
+  destino.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
@@ -106,6 +109,9 @@ function otraCarta(d) {
   carta += d;
   apuntar('carta', carta);
   pintar();
+  const destino = [...document.querySelectorAll('.jg-card.actual h3, #brief h2, #outline h2, #outline .post, #rubric h2, #entrega h2')].find(el => el.offsetHeight) || $('#steps');
+  destino.tabIndex = -1;
+  destino.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
@@ -120,7 +126,15 @@ function pintar() {
   if (!paso || !barra) return;
   llego(); // primero: puede cambiar de paso, y lo que se mide abajo tiene que ser lo que ya se ve
   dato('paso', String(paso));
-  for (const a of document.querySelectorAll('#steps [data-paso]')) marca(a, 'visto', +a.dataset.paso === paso);
+  for (const a of document.querySelectorAll('#steps [data-paso]')) {
+    const actual = +a.dataset.paso === paso;
+    marca(a, 'visto', actual);
+    if (actual) {
+      a.setAttribute('aria-current', 'step');
+      const btn = $('#steps .elegir-paso');
+      if (btn) btn.textContent = `${paso} de 4 · ${a.dataset.nombre}   ·   Pasos ⌄`;
+    } else a.removeAttribute('aria-current');
+  }
   // Responder: las preguntas, siempre a la vista. Con entregable la computadora las pliega en una
   // línea, y aquí esa línea no se ve: en una tarea de Excel ya creada, Responder salía vacío.
   const fold = paso === 2 && $('#outline .qfold');

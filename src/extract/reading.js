@@ -1,5 +1,5 @@
 import { parseItemUrl } from '../core/canvas.js';
-import { markDone } from '../core/canvas-write.js';
+import { confirmarLectura } from '../core/canvas-write.js';
 import { humanError } from '../core/errores.js';
 import { listExtracts, updateExtract } from '../core/library.js';
 import { isInstructionsTitle } from '../core/materiales.js';
@@ -209,7 +209,7 @@ export async function renderReadMark() {
     paintReadMark();
     // El mismo clic en Canvas ("Mark done"), para que el modulo quede completo alla tambien.
     const ref = parseItemUrl(S.data.url);
-    if (ref && ref.kind === 'pages') markDone(ref.origin, ref.courseId, S.data.url, on).catch((err) => note('No se pudo marcar en Canvas: ' + humanError(err)));
+    if (ref && ref.kind === 'pages') confirmarLectura(ref, S.data.url, on).finally(paintReadMark).catch((err) => note('No se pudo marcar en Canvas: ' + humanError(err)));
   });
   mountReadMark();
   await paintReadMark();
@@ -226,9 +226,12 @@ export async function paintReadMark() {
   if (!S.readBtn) return;
   const marks = (await chrome.storage.local.get('readMarks')).readMarks || {};
   const on = !!marks[S.data.url];
+  const key = 'marcaCanvas:' + S.data.url;
+  const pendiente = (await chrome.storage.local.get(key))[key];
   const ann = S.data.kind === 'Anuncio';
   const opt = (S.data.opcional && !S.data.showFull) || S.data.tramite;
   S.readBtn.textContent = on ? (ann ? '✓ Visto' : opt ? '✓ Lista' : '✓ Marcada como leída') : (ann ? 'Marcar como visto' : opt ? 'Marcar como lista' : 'Marcar como leída');
+  if (pendiente && pendiente.on === on) S.readBtn.textContent = (on ? 'Leída aquí' : 'Sin leer aquí') + ' · pendiente en Canvas';
   // En un trámite lo azul es hacerlo en Canvas; marcarlo va después, sin destacar.
   S.readBtn.classList.toggle('primary', !on && !S.data.tramite);
   S.readBtn.title = on ? 'Pulsa para desmarcarla' : '';

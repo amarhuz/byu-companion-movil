@@ -274,7 +274,7 @@ export async function listFeedback(origin, courses = null) {
   courses = courses || await listCourses(origin);
   const out = [];
   for (const c of courses) {
-    const subs = await apiAll(origin, `/courses/${c.id}/students/submissions?student_ids[]=self&include[]=submission_comments&include[]=assignment&per_page=100`).catch(() => []);
+    const subs = await apiAll(origin, `/courses/${c.id}/students/submissions?student_ids[]=self&include[]=submission_comments&include[]=assignment&per_page=100`);
     for (const s of subs) {
       if (s.workflow_state !== 'graded' || !(s.grader_id > 0)) continue;
       const comments = (s.submission_comments || []).filter((x) => x.comment && x.author_id !== s.user_id);
@@ -297,6 +297,7 @@ export async function listConversations(origin) {
     at: c.last_message_at || '',
     last: String(c.last_message || '').trim(),
     from: (c.participants || []).filter((p) => p.name && !/molina/i.test(p.name)).map((p) => p.name).join(', '),
+    courseId: /^course_\d+$/.test(c.context_code) && c.context_code.slice(7) || '',
     course: c.context_name || '',
     count: c.message_count || 0,
     url: `${origin}/conversations#filter=type=inbox&byu-open=${encodeURIComponent(c.subject || '')}`
