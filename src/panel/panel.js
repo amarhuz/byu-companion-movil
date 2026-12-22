@@ -131,7 +131,7 @@ async function init() {
   // siempre lee). Así abrir y cerrar Qué toca no cuesta 18 peticiones cada vez.
   // El modelo de la nube: si hay uno más nuevo de su familia, se avisa arriba de Tareas.
   ask('model-check').then((m) => { if (m?.newer && m.newer !== m.dismissed) { modelUpdate = m; render(); } }).catch(() => {});
-  if (needsRefresh(todoState) || courseGradeCache?.origin !== origin) await refresh();
+  if (needsRefresh(todoState) || courseGradeCache?.origin !== origin || courseGrades.some((g) => g.minimum === undefined)) await refresh();
   else prepararSemana();
 }
 
@@ -684,20 +684,22 @@ function notaDelCurso() {
   const label = notasGuardadas ? 'Última nota guardada de Canvas' : 'Nota actual de Canvas';
   return `<section class="grades"><strong>${label}</strong>${list.map((g) => {
     const value = goals[goalKey(g.courseId)];
-    const goal = Number.isFinite(value) && value > 0 && value <= 100 ? value : null;
+    const personal = Number.isFinite(value) && value > 0 && value <= 100 ? value : null;
+    const minimum = g.minimum === 74 ? 74 : null;
+    const goal = personal ?? minimum;
     const score = Number.isFinite(g.score) ? num(g.score) + ' %' : g.unavailable ? 'No disponible' : g.grade ? '' : 'Sin nota';
     const e = g.estimate;
     let line = '';
     if (goal && !notasGuardadas && Number.isFinite(g.score)) {
       if (e?.goal === goal) {
-        const diff = e.need ? `faltan ${num(e.need)} pts` : 'meta cubierta';
-        line = `Estimación · ${diff} con ${num(e.total)} pts publicados.`;
+        const diff = e.need ? `faltan ${num(e.need)} pts` : 'puntos cubiertos';
+        line = `Estimación al ${num(goal)} % · ${diff} con ${num(e.total)} pts publicados.`;
       } else line = g.weighted ? 'Curso ponderado. No se estiman puntos.' : 'Sin datos suficientes para estimar puntos.';
     }
     return `<div class="grade"><div class="gh"><b>${esc(shortCourse(g.course))}</b><span class="now">${score}</span>${g.grade ? `<span class="letter">${esc(g.grade)}</span>` : ''}</div>
-      <details class="goal"><summary>${goal ? 'Mi meta · ' + num(goal) + ' %' : 'Fijar mi meta'}</summary>
+      <details class="goal"><summary>${minimum ? 'Mínimo para avanzar · C (74 %)' : personal ? '' : 'Fijar mi meta'}${personal ? (minimum ? '<br>' : '') + 'Mi meta · ' + num(personal) + ' %' : ''}</summary>
         <form data-goal="${esc(g.courseId)}"><label>Meta (%) <input type="number" inputmode="decimal" required min="0.01" max="100" step="0.01" value="${goal || ''}"></label>
-        <button type="submit" class="primary">Guardar</button>${goal ? '<button type="submit" name="remove" formnovalidate>Quitar</button>' : ''}</form>
+        <button type="submit" class="primary">Guardar</button>${personal ? '<button type="submit" name="remove" formnovalidate>Quitar</button>' : ''}</form>
       </details>${line ? `<div class="ms">${line}</div>` : ''}</div>`;
   }).join('')}</section>`;
 }
@@ -713,7 +715,7 @@ async function guardarMeta(event) {
     await chrome.storage.local.set({ courseGoals: next });
     goals = next;
     renderAvisos();
-    if (value) await refresh();
+    await refresh();
   } catch { note('No se pudo guardar la meta. Inténtalo otra vez.'); }
 }
 

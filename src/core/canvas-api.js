@@ -316,11 +316,19 @@ export async function getConversation(origin, id) {
 
 // ---------- Nota del curso ----------
 
-// Canvas informa de la nota actual. Solo se consultan los puntos publicados si
-// hay una meta personal. Los fallos del cálculo nunca sustituyen la nota.
+// Progresión de PathwayConnect: C en cada PC. No extrapolar a certificados ni Religión.
+// https://www.byupathway.edu/help-faqs
+// https://studentservices.byupathway.edu/studentservices/course-grade-posting
+export function minimoPC(course) {
+  return [course.code, course.name].some((s) => /^PC[ -]?10[123](?:[.\s_-]|$)/i.test(String(s || '').trim())) ? 74 : null;
+}
+
+// Canvas informa de la nota actual. Los fallos del cálculo nunca la sustituyen.
 export async function courseGrade(origin, course, goal = null) {
   const id = String(course.id);
-  const result = { courseId: id, course: course.name, score: null, grade: '', estimate: null };
+  const minimum = minimoPC(course);
+  goal ??= minimum;
+  const result = { courseId: id, course: course.name, minimum, score: null, grade: '', estimate: null };
   const path = `/courses/${id}`;
   const enr = await api(origin, path + '/enrollments?user_id=self').catch(() => null);
   const grades = Array.isArray(enr) && enr.find((e) => e?.type === 'StudentEnrollment')?.grades;
