@@ -136,6 +136,9 @@ async function init() {
   await montarPasosSiToca().catch((err) => console.warn('[BYU Companion] pasos:', err?.message));
   // El estado de entrega no depende del material: se pide a la vez (P2/P6). La vista
   // pinta la fecha con lo que sepa y la corrige al llegar.
+  document.addEventListener('visibilitychange', () => {
+    if (S.data?.kind !== 'Gathering' && S.data?.due) paintDue();
+  });
   const status = loadTodoStatus().then(() => { renderReadMark(); paintDue(); if (OUTLINE_KINDS.has(S.data.kind)) renderSteps(); });
   renderReadMark();
   // Material primero (el briefing lo lee); luego el briefing; el desarrollo se genera

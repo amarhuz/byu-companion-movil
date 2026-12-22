@@ -1,5 +1,6 @@
 import { mountReadMark, paintReadMark } from './reading.js';
 import { api, linksOf } from '../core/canvas.js';
+import { plazo, proximoCambio } from '../core/orden.js';
 import { isDelivered } from '../core/canvas-api.js';
 import { briefingInput, knownLinks as knownLinksOf, lessonsFromBriefing, normUrl } from '../core/preparar.js';
 import { humanError } from '../core/errores.js';
@@ -80,6 +81,8 @@ export async function loadTodoStatus() {
   if (S.data.kind === 'Anuncio') return; // no se entrega nada
   const { todoCache } = await chrome.storage.local.get('todoCache');
   const it = (todoCache?.items || []).find((x) => normUrl(x.url) === normUrl(S.data.url));
+  // El planificador puede traer una prórroga posterior al extracto guardado.
+  if (it?.due) S.data.due = it.due;
   S.todoStatus = it ? { done: !!(it.submitted || it.excused), label: it.excused ? 'exenta' : it.graded ? 'calificada' : 'entregada' } : null;
   // Lo fiable es Canvas: la entrega de esta tarea, ahora mismo.
   if (!S.data.courseId || !S.data.canvasId) return;
@@ -89,6 +92,7 @@ export async function loadTodoStatus() {
     if (S.data.canvasKind === 'assignments') a = await api(origin, `/courses/${S.data.courseId}/assignments/${S.data.canvasId}?include[]=submission`);
     else if (S.data.canvasKind === 'quizzes') { const q = await api(origin, `/courses/${S.data.courseId}/quizzes/${S.data.canvasId}`); if (q.assignment_id) a = await api(origin, `/courses/${S.data.courseId}/assignments/${q.assignment_id}?include[]=submission`); }
     else if (S.data.canvasKind === 'discussion_topics') { const d = await api(origin, `/courses/${S.data.courseId}/discussion_topics/${S.data.canvasId}`); if (d.assignment_id) a = await api(origin, `/courses/${S.data.courseId}/assignments/${d.assignment_id}?include[]=submission`); }
+    if (a?.due_at) S.data.due = a.due_at;
     const sub = a?.submission;
     if (!sub) return;
     const types = a.submission_types || [];
@@ -105,9 +109,18 @@ export async function loadTodoStatus() {
 
 // La linea de entrega, repintada sola cuando llega el estado de Canvas (sin rehacer el
 // briefing, que puede estar en marcha).
+let timerEntrega;
 export function paintDue() {
+  clearTimeout(timerEntrega);
   // En una lectura o un devocional, no (02-12, Daniel): la fecha ya se ve en Tareas al abrirla.
   if (['Lectura', 'Devocional'].includes(S.data?.kind)) return;
+  const now = Date.now();
+  const raw = Date.parse(S.data.due);
+  if (!document.hidden && !S.todoStatus?.done && Number.isFinite(raw) && S.data.kind !== 'Gathering') {
+    const cierre = Date.parse(S.todoStatus?.lockAt);
+    const proximo = Math.min(proximoCambio(raw, now), cierre > now ? cierre : Infinity);
+    timerEntrega = setTimeout(paintDue, proximo - now + 20);
+  }
   const line = dueLine();
   const cur = document.querySelector('#brief .due');
   if (cur) { cur.outerHTML = line; return; }
@@ -117,25 +130,28 @@ export function paintDue() {
 
 export function dueLine() {
   const due = ((S.data.meta || []).find(([k]) => k === 'Entrega') || [])[1];
-  if (!due) return '';
+  if (!due && !S.data.due) return '';
   // La fecha viene formateada en español; la clase de urgencia sale del dato crudo si existe.
   // Lo ya entregado no "vencio": se dice entregada o calificada, en verde.
-  // Corta (30-11): "Vence mié 2 dic, 18:59 · en 2 días"; vencida, "Venció hace 2 días · Canvas la
-  // acepta hasta el sáb 12 dic" (la fecha exacta ya no importa); hecha, "Entregada · 8 de 8 pts".
+  // La hora de entrega y el cierre de Canvas pueden ser diferentes.
   const raw = S.data.due ? Date.parse(S.data.due) : NaN;
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   if (S.todoStatus?.done) return `<p class="due ok">${cap(S.todoStatus.label)}${S.todoStatus.score != null && S.data.points ? ` · ${S.todoStatus.score} de ${S.data.points} pts` : S.todoStatus.pendiente ? ' · falta que la califiquen' : ''}</p>`;
   if (isNaN(raw)) return `<p class="due">Entrega: ${escapeHtml(due)}</p>`;
-  const cls = raw < Date.now() ? 'late' : raw < Date.now() + 2 * 864e5 ? 'soon' : '';
-  const cuando = new Date(raw).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  const texto = raw < Date.now() ? cap(relative(raw)) + lateNote(raw) : `Vence ${cuando} · ${relative(raw).replace(/^vence /, '')}`;
+  const now = Date.now();
+  const p = plazo(raw, now);
+  const cls = p.late ? 'late' : raw < now + 2 * 864e5 ? 'soon' : '';
+  const dia = new Date(raw).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
+  const aviso = p.aviso || (p.diasRestantes === 1 ? 'mañana' : p.diasRestantes > 1 ? `en ${p.diasRestantes} días` : '');
+  const texto = p.late ? cap(aviso) + ' · ' + p.hora + lateNote(raw)
+    : `Vence ${dia}, ${p.hora}` + (aviso ? ' · ' + aviso : '');
   return `<p class="due ${cls}">${escapeHtml(texto)}</p>`;
 }
 
 // Vencida sin entregar: lo que importa es hasta cuando la acepta Canvas (su fecha de cierre).
 // Solo con el dato de Canvas en la mano (`lockAt` llega con el estado de entrega).
 function lateNote(raw) {
-  if (raw >= Date.now() || S.todoStatus?.lockAt === undefined) return '';
+  if (raw > Date.now() || S.todoStatus?.lockAt === undefined) return '';
   if (closedNow()) return ' · Canvas ya no la acepta';
   if (!S.todoStatus.lockAt) return ' · Canvas aún la acepta';
   return ' · Canvas la acepta hasta el ' + new Date(S.todoStatus.lockAt).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -143,16 +159,6 @@ function lateNote(raw) {
 
 /** Vencida, sin entregar y con la fecha de cierre pasada: ya no se puede entregar. */
 export const closedNow = () => !S.todoStatus?.done && !!S.todoStatus?.lockAt && Date.parse(S.todoStatus.lockAt) <= Date.now();
-
-export function relative(due) {
-  const now = Date.now();
-  const d = Math.round((due - now) / 864e5);
-  const h = Math.round((due - now) / 36e5);
-  if (due < now) return d === 0 ? 'venció hoy' : d === -1 ? 'venció ayer' : `venció hace ${-d} días`;
-  if (h < 24) return h <= 1 ? 'vence en menos de una hora' : `vence en ${h} horas`;
-  if (d === 1) return 'vence mañana';
-  return `vence en ${d} días`;
-}
 
 // Lo que el briefing manda estudiar en "Preparar" se adjunta al material (core/preparar.js)
 // y, si entro algo nuevo, se repinta Material.

@@ -37,6 +37,11 @@
     <!-- En el teléfono: "•••" arriba a la derecha, el título grande debajo y las dos vistas como pestañas abajo (docs/16). -->
     <h1 id="titulo" class="titulo solo-movil">Tareas</h1>
     <p id="msg" class="msg" hidden></p>
+    <div id="todo-warning" class="list warning" hidden>
+      <span role="status"></span>
+      <button id="retry" type="button">Reintentar</button>
+      <a id="canvas-link" target="_blank" rel="noreferrer">Abrir Canvas</a>
+    </div>
     <main id="out" class="list"></main>
     <nav class="tabbar solo-movil" aria-label="Secciones">
       <button data-tab="tareas" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg><span>Tareas</span></button>

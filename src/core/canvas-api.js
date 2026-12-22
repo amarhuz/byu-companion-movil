@@ -41,6 +41,10 @@ export async function api(origin, path) {
 
 // Listas largas: Canvas pagina con la cabecera Link. Se siguen hasta `max` páginas.
 export async function apiAll(origin, path, max = 6) {
+  return (await apiPages(origin, path, max)).rows;
+}
+
+async function apiPages(origin, path, max = 6) {
   const out = [];
   let url = `${origin}/api/v1${path}`;
   for (let i = 0; i < max && url; i++) {
@@ -51,7 +55,7 @@ export async function apiAll(origin, path, max = 6) {
     const next = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get('Link') || '');
     url = next ? next[1] : null;
   }
-  return out;
+  return { rows: out, more: !!url };
 }
 
 export const isGathering = (title) => /\bgathering\b/i.test(String(title || ''));
@@ -92,29 +96,51 @@ export async function listCourses(origin) {
 // Lo que hay que hacer, de todos los cursos. Primero el planificador de Canvas (una sola
 // lista con tareas, discusiones, cuestionarios y su estado de entrega); si la institución
 // lo tiene apagado, se recorren las tareas de cada curso.
-export async function listTodo(origin, { daysBack = 21, daysAhead = 60 } = {}) {
+export async function listTodo(origin, options) {
+  return (await todoSnapshot(origin, options)).items;
+}
+
+// Solo el planificador completo confirma ausencias. El listado por curso no incluye
+// las lecturas y eventos. Si falta algo, lo ya visto se conserva con su fecha anterior.
+export async function todoSnapshot(origin, { daysBack = 21, daysAhead = 60, courses, previous } = {}) {
   const now = Date.now();
   const start = new Date(now - daysBack * 864e5).toISOString();
   const end = new Date(now + daysAhead * 864e5).toISOString();
-  let items = null;
+  let partial = '';
+  const missing = [];
+  let rows;
   try {
-    const raw = await apiAll(origin, `/planner/items?start_date=${start}&end_date=${end}&per_page=50`);
-    items = raw.map((i) => fromPlanner(i, origin)).filter(Boolean);
+    const planner = await apiPages(origin, `/planner/items?start_date=${start}&end_date=${end}&per_page=50`);
+    rows = planner.rows.map((i) => fromPlanner(i, origin)).filter(Boolean);
+    if (planner.more) partial = 'limit';
   } catch (err) {
     if (err.code === 'canvas-login') throw err;
-    console.warn('[BYU Companion] planificador no disponible, se leen las tareas por curso:', err.message);
-  }
-  if (!items) {
-    items = [];
-    for (const c of await listCourses(origin)) {
-      const list = await apiAll(origin, `/courses/${c.id}/assignments?include[]=submission&order_by=due_at&per_page=100`).catch(() => []);
-      for (const a of list) items.push(fromAssignment(a, c));
+    const cs = courses || await listCourses(origin);
+    if (!cs.length) throw err;
+    partial = 'courses';
+    rows = [];
+    for (const c of cs) {
+      try {
+        const page = await apiPages(origin, `/courses/${c.id}/assignments?include[]=submission&order_by=due_at&per_page=100`);
+        rows.push(...page.rows.map((a) => fromAssignment(a, c)));
+        if (page.more) missing.push(c.name);
+      } catch (failure) {
+        if (failure.code === 'canvas-login') throw failure;
+        missing.push(c.name);
+      }
     }
+    if (!rows.length && missing.length === cs.length) throw err;
   }
+  // Las filas nuevas tienen prioridad. Una respuesta completa, incluso vacía, sustituye la anterior.
+  if (partial && previous?.items) rows.push(...previous.items);
   const seen = new Set();
-  return items
-    .filter((it) => { const k = it.url || it.title; if (seen.has(k)) return false; seen.add(k); return true; })
-    .sort((a, b) => (a.due ? Date.parse(a.due) : Infinity) - (b.due ? Date.parse(b.due) : Infinity));
+  const items = rows.filter((it) => {
+    const key = sinEntrega(it.url) || it.courseId + ':' + (it.key || it.title);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => (a.due ? Date.parse(a.due) : Infinity) - (b.due ? Date.parse(b.due) : Infinity));
+  return { at: partial ? previous?.at || 0 : now, items, partial, missing };
 }
 
 // Lo que cuenta como pendiente. Los anuncios y las notas no son tareas: fuera.

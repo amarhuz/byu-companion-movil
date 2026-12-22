@@ -11,6 +11,9 @@
 .chips button.on { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 
 .list { max-width: 86ch; margin: 12px auto 80px; padding: 0 16px; }
+.list.warning { margin-bottom: 12px; color: var(--ink); font-size: var(--fs-2); overflow-wrap: anywhere; }
+.warning span { display: block; margin-bottom: 6px; }
+.warning button, .warning a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 8px; }
 .empty { color: var(--soft); font-size: var(--fs-3); padding: 8px 0; }
 
 /* Un grupo: su cabecera (el día) y sus filas */
@@ -38,7 +41,7 @@
 .fila .m { font-size: var(--fs-2); color: var(--soft); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .fila .lado { font-size: var(--fs-2); color: var(--soft); white-space: nowrap; text-align: right; }
 .fila .lado .late, .fila .m .late { color: var(--warn); font-weight: 600; }
-.fila .lado .soon { color: var(--amber); font-weight: 600; }
+.fila .lado .soon, .fila .m .soon { color: var(--amber); font-weight: 600; }
 .fila .lado .ok { color: var(--ok); }
 .fila .chev { width: 8px; height: 13px; fill: none; stroke: var(--soft); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
 .estado { font-size: var(--fs-1); font-weight: 600; padding: 2px 8px; border-radius: 999px; line-height: 1.5; white-space: nowrap; }
