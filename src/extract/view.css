@@ -582,13 +582,13 @@ textarea.jg-pegar { min-height: 120px; max-height: 240px; }
 html.movil body.pasos { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 
 /* Qué se ve en cada paso */
-html.movil body.pasos[data-paso="1"] :is(#outline, #rubric, #entrega),
-html.movil body.pasos[data-paso="2"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric, #entrega),
-html.movil body.pasos[data-paso="3"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric, #entrega),
-html.movil body.pasos[data-paso="4"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #outline) { display: none !important; }
-html.movil body.pasos[data-paso="2"] #outline > .post,
-html.movil body.pasos[data-paso="3"] #outline > :not(.post) { display: none !important; }
-html.movil body.pasos .pasos-vacio:not([hidden]) { display: block; margin: 28px 24px 0; text-align: center; color: var(--soft); font-size: var(--fs-3); line-height: 1.45; }
+body.pasos[data-paso="1"] :is(#outline, #rubric, #entrega),
+body.pasos[data-paso="2"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric, #entrega),
+body.pasos[data-paso="3"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #rubric, #entrega),
+body.pasos[data-paso="4"] :is(#feedback, #brief, #materials, #short, #mock, #docfold, #out, #outline) { display: none !important; }
+body.pasos[data-paso="2"] #outline > .post,
+body.pasos[data-paso="3"] #outline > :not(.post) { display: none !important; }
+body.pasos .pasos-vacio:not([hidden]) { display: block; margin: 28px 24px 0; text-align: center; color: var(--soft); font-size: var(--fs-3); line-height: 1.45; }
 
 /* La barra de pasos, como control segmentado: el que se ve, en blanco; lo hecho, con ✓ */
 html.movil body.pasos .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; margin: 10px 16px 0; background: var(--fill); border-radius: 9px; overflow: visible; }
@@ -671,41 +671,41 @@ html.movil .campos .chat .ask button { min-height: 40px; padding: 0 16px; }
    Cada campo se lee como texto (en español o en inglés, lo que se entrega), con los huecos
    "[falta: …]" resaltados; «Editar» abre su caja. En la computadora, las cajas de siempre. */
 .campos .fdoc, .campos .f-edit, .campos .clang { display: none; }
-html.movil .campos .clang { display: inline-flex; margin: 2px 0 12px; }
-html.movil .campos .clang button { font-size: 0.882rem; padding: 7px 14px; }
-html.movil .campos .field { margin: 0; padding: 14px 0; border-top: 1px solid var(--line-2); }
-html.movil .campos .field.falta { box-shadow: inset 3px 0 var(--warn); padding-left: 12px; }
-html.movil .campos .flab { align-items: flex-start; font-size: 0.882rem; line-height: 1.35; }
+:is(html.movil, body.pasos) .campos .clang { display: inline-flex; margin: 2px 0 12px; }
+:is(html.movil, body.pasos) .campos .clang button { font-size: 0.882rem; padding: 7px 14px; }
+:is(html.movil, body.pasos) .campos .field { margin: 0; padding: 14px 0; border-top: 1px solid var(--line-2); }
+:is(html.movil, body.pasos) .campos .field.falta { box-shadow: inset 3px 0 var(--warn); padding-left: 12px; }
+:is(html.movil, body.pasos) .campos .flab { align-items: flex-start; font-size: 0.882rem; line-height: 1.35; }
 /* «Editar», discreto (antes una pastilla y el ↻ al lado en cada campo: 30-11); tocar el texto también
    abre el campo. «Rehacer» (↻) sale solo con el campo abierto. */
-html.movil .campos .flab .ftxt { flex: 1; min-width: 0; }
-html.movil .campos .f-edit { display: inline-flex; align-items: center; flex: none; min-height: 32px; margin: -6px -4px 0 0; padding: 0 4px; border: 0; background: none; color: var(--accent); font-size: 0.882rem; font-weight: 500; }
-html.movil .campos .field.editando .f-edit { font-weight: 600; }
-html.movil .campos .field:not(.editando) .flab .redo { display: none; }
-html.movil .campos .flab .f-edit + .redo { margin-left: 8px; }
-html.movil .campos .flab .redo { flex: none; min-height: 32px; min-width: 36px; margin-top: -6px; display: grid; place-items: center; }
+:is(html.movil, body.pasos) .campos .flab .ftxt { flex: 1; min-width: 0; }
+:is(html.movil, body.pasos) .campos .f-edit { display: inline-flex; align-items: center; flex: none; min-height: 32px; margin: -6px -4px 0 0; padding: 0 4px; border: 0; background: none; color: var(--accent); font-size: 0.882rem; font-weight: 500; }
+:is(html.movil, body.pasos) .campos .field.editando .f-edit { font-weight: 600; }
+:is(html.movil, body.pasos) .campos .field:not(.editando) .flab .redo { display: none; }
+:is(html.movil, body.pasos) .campos .flab .f-edit + .redo { margin-left: 8px; }
+:is(html.movil, body.pasos) .campos .flab .redo { flex: none; min-height: 32px; min-width: 36px; margin-top: -6px; display: grid; place-items: center; }
 /* Casillas de la plantilla: la marca delante del texto, sin la línea de "—". */
-html.movil .campos .field.marca:not(.editando) > .fdoc { display: none; }
-html.movil .campos .field.marca .ftxt { color: var(--ink); font-size: 1rem; }
-html.movil .campos .field.marca .ftxt::before { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 10px -3px 0; border: 1.5px solid var(--soft); border-radius: 50%; box-sizing: border-box; }
-html.movil .campos .field.marca.marcada .ftxt::before { content: "✓"; border-color: var(--accent-btn); background: var(--accent-btn); color: #fff; font-size: 12px; line-height: 15px; text-align: center; font-weight: 700; }
-html.movil .campos .field.marca:not(.marcada) .ftxt { color: var(--soft); }
-html.movil .campos .fdoc { display: block; margin: 8px 0 0; font-size: 1rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
-html.movil .campos .fdoc p { margin: 0 0 10px; }
-html.movil .campos .fdoc p:last-child { margin-bottom: 0; }
-html.movil .campos .fdoc .vacio { color: var(--soft); }
-html.movil .campos .fdoc .cambio { font-size: 0.765rem; font-weight: 600; color: var(--amber); }
-html.movil .campos .fdoc mark.falta { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 0 3px; }
-html.movil .campos .fdoc table { border-collapse: collapse; font-size: 0.882rem; }
-html.movil .campos .fdoc td { border: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
-html.movil .campos[data-lang="es"] .fdoc.en, html.movil .campos[data-lang="en"] .fdoc.es { display: none; }
-html.movil .campos .field:not(.editando) > :is(textarea, select, .tblwrap, .btns) { display: none; }
-html.movil .campos .field.editando > .fdoc { display: none; }
-html.movil .campos .field.editando > :is(textarea, select, .tblwrap) { margin-top: 8px; }
-html.movil .campos[data-lang="en"] .field.editando::after { content: "Se corrige en español; después, «Traducir los cambios»."; display: block; margin-top: 6px; font-size: 0.765rem; color: var(--soft); }
+:is(html.movil, body.pasos) .campos .field.marca:not(.editando) > .fdoc { display: none; }
+:is(html.movil, body.pasos) .campos .field.marca .ftxt { color: var(--ink); font-size: 1rem; }
+:is(html.movil, body.pasos) .campos .field.marca .ftxt::before { content: ""; display: inline-block; width: 18px; height: 18px; margin: 0 10px -3px 0; border: 1.5px solid var(--soft); border-radius: 50%; box-sizing: border-box; }
+:is(html.movil, body.pasos) .campos .field.marca.marcada .ftxt::before { content: "✓"; border-color: var(--accent-btn); background: var(--accent-btn); color: #fff; font-size: 12px; line-height: 15px; text-align: center; font-weight: 700; }
+:is(html.movil, body.pasos) .campos .field.marca:not(.marcada) .ftxt { color: var(--soft); }
+:is(html.movil, body.pasos) .campos .fdoc { display: block; margin: 8px 0 0; font-size: 1rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+:is(html.movil, body.pasos) .campos .fdoc p { margin: 0 0 10px; }
+:is(html.movil, body.pasos) .campos .fdoc p:last-child { margin-bottom: 0; }
+:is(html.movil, body.pasos) .campos .fdoc .vacio { color: var(--soft); }
+:is(html.movil, body.pasos) .campos .fdoc .cambio { font-size: 0.765rem; font-weight: 600; color: var(--amber); }
+:is(html.movil, body.pasos) .campos .fdoc mark.falta { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 0 3px; }
+:is(html.movil, body.pasos) .campos .fdoc table { border-collapse: collapse; font-size: 0.882rem; }
+:is(html.movil, body.pasos) .campos .fdoc td { border: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+:is(html.movil, body.pasos) .campos[data-lang="es"] .fdoc.en, :is(html.movil, body.pasos) .campos[data-lang="en"] .fdoc.es { display: none; }
+:is(html.movil, body.pasos) .campos .field:not(.editando) > :is(textarea, select, .tblwrap, .btns) { display: none; }
+:is(html.movil, body.pasos) .campos .field.editando > .fdoc { display: none; }
+:is(html.movil, body.pasos) .campos .field.editando > :is(textarea, select, .tblwrap) { margin-top: 8px; }
+:is(html.movil, body.pasos) .campos[data-lang="en"] .field.editando::after { content: "Se corrige en español; después, «Traducir los cambios»."; display: block; margin-top: 6px; font-size: 0.765rem; color: var(--soft); }
 /* La vista "Ver cómo queda" sobra: la vista en inglés ya es lo que se entrega. */
-html.movil :is(.campos, .entrega) :is(#cam-prev, #ent-prev, .preview) { display: none; }
-html.movil .campos .fdoc th { border: 1px solid var(--line); padding: 5px 8px; background: var(--fill); text-align: left; font-weight: 600; }
+:is(html.movil, body.pasos) :is(.campos, .entrega) :is(#cam-prev, #ent-prev, .preview) { display: none; }
+:is(html.movil, body.pasos) .campos .fdoc th { border: 1px solid var(--line); padding: 5px 8px; background: var(--fill); text-align: left; font-weight: 600; }
 
 /* ---------- El lector (teléfono, docs/16 Fase 3; lector.js) ----------
    Lecturas y devocionales: la letra con "Aa", la barra de avance bajo el título y "Marcar como
@@ -804,3 +804,39 @@ html.movil body.pasos[data-juego] #outline > p { margin-block: 6px; font-size: v
 .opcion-texto { display: block; }
 .opcion-texto:not(.extendida) { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .jg-txt:has(.larga:not(.extendida))::after { content: 'Ver más'; display: block; font-size: var(--fs-1); color: var(--accent); }
+
+#continuidad, #modo-tarea { margin: 14px auto; padding-inline: 16px; max-width: 78ch; font-size: var(--fs-2); overflow-wrap: anywhere; }
+#continuidad { color: var(--amber); }
+#continuidad pre { white-space: pre-wrap; color: var(--ink); font: inherit; user-select: text; }
+#continuidad :is(button, summary) { min-height: 44px; padding: 10px; }
+#modo-tarea:not([hidden]) { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 16px; }
+#revision { margin: 18px auto; padding: 18px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow); border-radius: var(--r-3); max-width: 78ch; overflow-wrap: anywhere; }
+#revision h2 { font-size: var(--fs-4); margin: 0; }
+#revision :is(.fecha, .nota-version) { color: var(--soft); font-size: var(--fs-2); }
+#revision .version { color: var(--accent); }
+#revision .accion { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#revision button { white-space: normal; min-height: 42px; max-width: 100%; }
+#revision .main { flex: 1 1 9rem; justify-content: center; }
+html:not(.movil) body.pasos .en-barra,
+html:not(.movil) body.pasos[data-juego] .jg-card:not(.actual),
+html:not(.movil) body.pasos[data-paso="2"] .qfold > summary { display: none !important; }
+html:not(.movil) body.pasos[data-juego] #avance-jg { display: block; max-width: 78ch; margin: 20px auto; color: var(--soft); }
+html:not(.movil) .steps a.visto { color: var(--accent-ink); background: var(--accent-btn); }
+html:not(.movil) .card { scroll-margin: 90px; }
+@media (min-width: 1040px) {
+  html:not(.movil) body.pasos { --lado: min(27vw, 340px); padding-right: calc(var(--lado) + max(28px, 50vw - 555px)); padding-left: max(28px, 50vw - 555px); }
+  html:not(.movil) body.pasos > .bar { margin-inline: calc(-1 * max(28px, 50vw - 555px)) calc(-1 * (var(--lado) + max(28px, 50vw - 555px))); }
+  #revision { position: fixed; top: 100px; width: var(--lado); right: max(24px, 50vw - 560px); margin: 0; max-height: calc(100vh - 124px); overflow: auto; }
+  html:not(.movil) body.pasos > :is(.card, #steps, #modo-tarea, .doc, #continuidad, #avance-jg) { width: calc(100% - 48px); max-width: 78ch; }
+}
+@media (max-width: 1039px) {
+  #revision { padding: 12px; }
+  #revision h2, #revision .nota-version { display: none; }
+  #revision .accion { margin-top: 8px; }
+}
+
+#revision button[hidden], #modo-tarea[hidden], #continuidad[hidden] { display: none !important; }
+#revision summary { cursor: pointer; padding-block: 8px; }
+html:not(.movil) body.pasos #outline > .post.campos { border: 0; padding: 0; margin: 0; box-shadow: none; background: transparent; }
+html:not(.movil) body.pasos #outline .clang { flex-wrap: wrap; }
+html:not(.movil) body.pasos .post.campos .field { scroll-margin-top: 90px; }

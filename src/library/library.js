@@ -2,7 +2,7 @@ import { ask } from '../core/messaging.js';
 // Memoria: todo lo extraído, una tarjeta por curso (plegable; los cursos en marcha
 // abiertos, los pasados cerrados), separadores por semana del curso, y búsqueda.
 
-import { listExtracts, removeExtract, saveExtract } from '../core/library.js';
+import { mantenerIndice, listExtracts, removeExtract, saveExtract } from '../core/library.js';
 import { humanError } from '../core/errores.js';
 import { crawlSection } from '../core/crawl.js';
 import { icon } from '../ui/icons.js';
@@ -17,7 +17,7 @@ let query = '';
 init().catch((err) => note(err?.message || String(err)));
 
 async function init() {
-  items = await listExtracts();
+  items = await mantenerIndice();
   $('#q').addEventListener('input', () => { query = fold($('#q').value.trim()); render(); });
   // Buscar por significado: la nube vectoriza la pregunta y Supabase devuelve lo mas parecido.
   $('#q-sem').addEventListener('click', semanticSearch);

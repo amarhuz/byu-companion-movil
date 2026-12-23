@@ -76,6 +76,10 @@ export async function saveExtract(data) {
 }
 
 export async function listExtracts() {
+  const { library = [] } = await chrome.storage.local.get(INDEX);
+  return library;
+}
+export async function mantenerIndice() {
   const { [INDEX]: index = [] } = await chrome.storage.local.get(INDEX);
   // Entradas de antes de que el indice guardara semana y fecha cruda: se completan una vez.
   const stale = index.filter((e) => e.week === undefined);
@@ -138,6 +142,7 @@ export async function removeExtract(id) {
 // En cola por id: la vista lanza varios a la vez (briefing, material, preguntas) y dos
 // lecturas seguidas de dos escrituras se pisaban entre si (se perdia lo del primero).
 const updating = new Map();
+export function esperarGuardado(id) { return updating.get(id); }
 export function updateExtract(id, patch) {
   const run = (updating.get(id) || Promise.resolve()).then(async () => {
     const key = keyOf(id);
@@ -154,6 +159,7 @@ export function updateExtract(id, patch) {
     await chrome.storage.local.set({ [key]: next });
     return next;
   });
-  updating.set(id, run.catch(() => {}));
+  const ultima = run.catch(() => {}).finally(() => { if (updating.get(id) === ultima) updating.delete(id); });
+  updating.set(id, ultima);
   return run;
 }

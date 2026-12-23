@@ -1,10 +1,13 @@
 import { EXTRACT_V, extractItem, parseItemUrl } from '../core/canvas.js';
 import { esEncuestaExterna, isTramite } from '../core/canvas-api.js';
-import { getExtract, removeExtract, saveExtract, updateExtract } from '../core/library.js';
+import { esperarGuardado, getExtract, removeExtract, saveExtract, updateExtract } from '../core/library.js';
 import { fetchPage } from '../core/crawl.js';
 import { build } from '../core/canvas.js';
 import { ensureVideoTranscripts, renderAnnouncementBrief } from './announcement.js';
-import { renderResponder } from './responder.js';
+import { ask } from '../core/messaging.js';
+import { guardarEdicion } from './campos.js';
+import { guardarJuego } from './juego.js';
+import { guardarRespuestas, renderResponder } from './responder.js';
 import { readAgenda, renderGatheringBrief } from './gathering.js';
 import { renderFeedback, renderRubric, wire } from './grading.js';
 import { abreDentro, abrirDentro, renderMaterials } from './materials.js';
@@ -22,6 +25,87 @@ import { montarLector } from './lector.js';
 // vista vive en su archivo; el estado comun y las utilidades, en shared.js.
 
 init().catch(fail);
+
+// La versión abierta permanece visible mientras se escribe. El usuario puede comparar
+// las respuestas en disputa y copiar la variante que quiera conservar.
+function continuidad() {
+  const id = S.data.id;
+  const key = 'extract:' + id;
+  const copia = 'conflictos:' + key;
+  const box = $('#continuidad'), estado = box.querySelector('span'), btn = box.querySelector('button');
+  const versiones = box.querySelector('details');
+  const sala = versiones.querySelector('div');
+  let consultando = false, aviso = '', cambiado = false, anteriores = '';
+  async function pintar() {
+    const datos = await chrome.storage.local.get([copia, 'cloudSync']);
+    const pendientes = datos[copia] || [];
+    const guardando = datos.cloudSync?.dirty?.[key];
+    const texto = aviso || (cambiado ? 'Hay cambios de otro dispositivo. Vuelve a abrir la tarea para revisarlos.' :
+      guardando ? 'Guardado aquí · pendiente de sincronizar' : '');
+    if (estado.textContent !== texto) estado.textContent = texto;
+    btn.hidden = consultando || !(guardando || cambiado || aviso);
+    btn.textContent = cambiado ? 'Volver a abrir' : 'Sincronizar';
+    versiones.hidden = pendientes.length === 0;
+    box.hidden = !texto && versiones.hidden;
+    if (anteriores === JSON.stringify(pendientes)) return;
+    anteriores = JSON.stringify(pendientes);
+    sala.replaceChildren();
+    for (const { cambio } of pendientes) {
+      const entrada = document.createElement('pre');
+      const valor = v => typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+      entrada.textContent = [cambio.campo.join(' › '), 'En este dispositivo', valor(cambio.aqui), 'En la nube', valor(cambio.nube)].join('\n');
+      sala.append(entrada);
+    }
+  }
+  versiones.querySelector('button').onclick = async () => {
+    if (!confirm('¿Ya guardaste el texto que necesitas? Se quitarán las copias de esta comparación.')) return;
+    const actuales = (await chrome.storage.local.get(copia))[copia] || [];
+    if (JSON.stringify(actuales) === anteriores) await chrome.storage.local.remove(copia);
+    await pintar();
+  };
+  const guardar = async () => {
+    await Promise.all([guardarEdicion(), guardarRespuestas(), guardarJuego()]);
+    await esperarGuardado(id);
+  };
+  if (globalThis.BYU_MOVIL) BYU_MOVIL.guardar = guardar;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) guardar().catch(fail); });
+  window.addEventListener('pagehide', () => guardar().catch(fail));
+  btn.onclick = async () => {
+    await guardar();
+    if (cambiado) { location.reload(); return; }
+    consultando = true; aviso = 'Sincronizando…'; await pintar();
+    try { await ask('cloud-sync', { reintentar: true }); aviso = ''; }
+    catch { aviso = 'No se pudo sincronizar. Revisa la conexión.'; }
+    finally { consultando = false; await pintar(); }
+  };
+  chrome.storage.onChanged.addListener((c, area) => {
+    if (area !== 'local') return;
+    if (c[copia] || c.cloudSync) pintar();
+    if (c[key]?.newValue) {
+      const v = c[key].newValue;
+      if (['campos','respuestas','encargo','archivo'].some(k => JSON.stringify(v[k]) !== JSON.stringify(S.data[k]) && JSON.stringify(v[k]) !== JSON.stringify(c[key].oldValue?.[k]))) {
+        cambiado = true;
+        pintar();
+      }
+    }
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('#q-gen, #cam-go, #fix-go') || (versiones.hidden && !cambiado)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    versiones.open = true;
+    box.scrollIntoView({ block: 'center' });
+  }, true);
+  let volver = false;
+  document.addEventListener('click', e => { if (e.target.closest?.('#entrega a, #open-canvas')) volver = true; }, true);
+  window.addEventListener('focus', async () => {
+    if (!volver) return;
+    volver = false; consultando = true; aviso = 'Comprobando entrega…'; await pintar();
+    const visto = await loadTodoStatus().catch(() => false);
+    aviso = !visto ? 'Canvas no pudo confirmar la entrega.' : S.todoStatus?.done ? 'Entrega confirmada por Canvas' : 'Sin entrega confirmada en Canvas';
+    consultando = false; paintDue(); renderSteps(); await pintar();
+  });
+  pintar();
+}
 
 export // Una lectura de Canvas guardada antes de que la vista abriera la leccion real (sin el
 // campo `lessonUrl`): se vuelve a extraer una vez, con la leccion dentro.
@@ -87,6 +171,7 @@ async function init() {
   }
   // Para la metrica por tarea: cuando se abrio por primera vez (el fin es la descarga).
   if (!S.data.openedAt) { S.data.openedAt = Date.now(); updateExtract(S.data.id, { openedAt: S.data.openedAt }).catch(() => {}); }
+  if (OUTLINE_KINDS.has(S.data.kind)) continuidad();
   document.title = S.data.title || 'Tarea';
   $('#doc-title').textContent = S.data.title || 'Tarea';
   // La dirección cruda arriba sobraba (30-11): "Abrir en Canvas" está en el menú •••.

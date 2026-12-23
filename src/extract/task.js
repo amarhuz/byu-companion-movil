@@ -105,6 +105,7 @@ export async function loadTodoStatus() {
     if (done || !S.todoStatus?.done || !offline) S.todoStatus = estadoEntrega(sub, S.data.due, types);
     // Hasta cuando la acepta Canvas (null: sin fecha de cierre).
     S.todoStatus.lockAt = a.lock_at || null;
+    return true;
   } catch (err) { console.warn('[BYU Companion] estado de entrega:', err?.message); }
 }
 
@@ -267,7 +268,7 @@ export function renderSteps() {
   const cur = graded ? 5 : delivered ? 4 : built ? 3 : (q.length || S.data.preguntas) ? 2 : 1;
   // Sin rúbrica, el último paso es solo entregar.
   const ultimo = (S.data.rubric || []).length && !cc ? ['Nota', '#rubric', graded] : ['Entregar', '#entrega', false];
-  const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], [cc ? 'Encargo' : 'Entregable', '#outline', built], ultimo];
+  const steps = [['Entender', '#brief', true], ['Responder', '#outline', !!q.length], [cc ? 'Encargo' : 'Entregable', built ? '#outline > .post' : '#outline', built], ultimo];
   nav.hidden = false;
   nav.setAttribute('aria-label', 'Pasos de la tarea');
   nav.innerHTML = '<button class="elegir-paso" type="button" aria-expanded="false"></button>' + steps.map(([name, sel, started], k) => {
@@ -284,7 +285,7 @@ export function renderSteps() {
     e.preventDefault();
     desplegar(false);
     if (enPasos()) irPaso(+a.dataset.paso);
-    else $(a.dataset.go)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+    else ($(a.dataset.go) || $('#outline'))?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   });
   montarPasos();
 }

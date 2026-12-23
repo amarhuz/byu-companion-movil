@@ -239,7 +239,7 @@ function wire() {
 }
 
 function scheduleSave() {
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
   saveTimer = setTimeout(flushAnswers, 400);
 }
 
@@ -255,8 +255,10 @@ export async function addFollowUps(list) {
   document.querySelector('.q.extra')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
 }
 
+export function guardarRespuestas() { if (saveTimer) return flushAnswers(); }
+
 export async function flushAnswers({ escribir = false } = {}) {
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
   const r = S.data.respuestas || (S.data.respuestas = {});
   for (const ta of document.querySelectorAll('[data-answer]')) r[ta.dataset.answer] = ta.value.trim();
   const q = S.data.preguntas;

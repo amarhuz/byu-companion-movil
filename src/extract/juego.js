@@ -174,7 +174,7 @@ function repintar() {
 
 let saveTimer = null;
 function guardar() {
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
   saveTimer = setTimeout(() => flushJuego(false), 300);
 }
 
@@ -204,8 +204,10 @@ function dictar(btn, ta) {
 }
 
 /** Lee las notas y frases escritas, rehace el texto de cada tarjeta y guarda. */
+export function guardarJuego() { if (saveTimer) return flushJuego(); }
+
 export async function flushJuego(escribir = false) {
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
   const pl = plan();
   if (!pl) return;
   const v = estado();

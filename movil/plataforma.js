@@ -86,7 +86,7 @@
       for (const [k, v] of Object.entries(items)) if (JSON.stringify(antes[k]) !== JSON.stringify(v)) changes[k] = { oldValue: antes[k], newValue: v };
       if (!Object.keys(changes).length) return;
       avisar(changes);
-      alCambiar(Object.keys(changes));
+      if (Object.keys(changes).some(k => /^(extract:|captions:|library$|readMarks$)/.test(k))) await alCambiar(Object.keys(changes));
     },
     async remove(keys) {
       const ks = Array.isArray(keys) ? keys : [keys];
@@ -96,7 +96,7 @@
       for (const k of ks) if (antes[k] !== undefined) changes[k] = { oldValue: antes[k] };
       if (!Object.keys(changes).length) return;
       avisar(changes);
-      alCambiar(Object.keys(changes));
+      if (Object.keys(changes).some(k => /^(extract:|captions:|library$|readMarks$)/.test(k))) await alCambiar(Object.keys(changes));
     },
     async getBytesInUse() { return new Blob([JSON.stringify(await getAll())]).size; }
   };
@@ -132,16 +132,16 @@
   // Una sola sincronización a la vez: si dos se pisaran, la que termina antes apagaría "bajando"
   // y lo que trae la otra se tomaría por cambios propios (se volvería a subir, con sus vectores).
   let enCurso = null;
-  const sincronizar = () => (enCurso ||= sincronizarYa().finally(() => { enCurso = null; }));
-  async function sincronizarYa() {
+  const sincronizar = (reintentar = false) => (enCurso ||= sincronizarYa(reintentar).finally(() => { enCurso = null; }));
+  async function sincronizarYa(reintentar) {
     ultimaSync = Date.now();
     const m = await memoriaP();
     let down = 0;
     const abierta = paginaAbierta();
     const antes = abierta ? JSON.stringify((await getKeys([abierta]))[abierta] ?? null) : '';
     bajando = true;
-    try { down = await m.pull(); } finally { bajando = false; }
-    if (abierta) await alDia(m, abierta, antes);
+    let error;
+    try { down = await m.pull(); } catch (err) { error = err; } finally { bajando = false; }
     if (duranteBajada.size) {
       const ks = [...duranteBajada].filter(m.isMemoryKey);
       duranteBajada.clear();
@@ -150,7 +150,10 @@
       const propias = ks.filter((k) => !m.fromPull(st, k, vals[k]));
       if (propias.length) await m.markDirty(propias);
     }
-    const up = await m.push();
+    if (error) throw error;
+    if (abierta && !document.activeElement?.matches('input, textarea, [contenteditable]')) await alDia(m, abierta, antes);
+    const up = await m.push({ reintentar });
+    m.indexar().catch(() => {});
     return { configured: true, down, up, ...(await m.status()) };
   }
 
@@ -243,7 +246,7 @@
       case 'translate': return { text: (await traducirMuchos([msg.text], msg.from, msg.target))[0], provider: 'cloud' };
       case 'translate-many': return traducirMuchos(msg.texts || [], msg.from, msg.target);
       case 'detect': return { language: /[ñáéíóú¿¡]/i.test(msg.text || '') ? 'es' : 'en', confidence: 0.6 };
-      case 'cloud-sync': return sincronizar();
+      case 'cloud-sync': return sincronizar(!!msg.reintentar);
       case 'cloud-status': return (await memoriaP()).status();
       case 'cloud-search': return (await memoriaP()).search(msg.query, msg);
       case 'get-captions': { const k = 'captions:' + msg.key; return (await local.get(k))[k] || null; }
@@ -489,13 +492,41 @@
     // "Renovar ahora", solo si hace falta (se renueva sola a los 20 días: 30-11, pulido).
     sec.querySelector('#tel-renovar-box').hidden = !!(e && e.canvas && dias > 7);
     sec.querySelector('#tel-renovar').addEventListener('click', () => renovarLlave());
-    sec.querySelector('#tel-salir').addEventListener('click', (ev) => {
+    sec.querySelector('#tel-salir').addEventListener('click', async ev => {
       const b = ev.currentTarget;
-      if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = 'Toca otra vez para desconectar'; return; }
-      // Solo este teléfono: lo guardado en la nube y en la computadora no se toca.
-      localStorage.removeItem(CONEXION); localStorage.removeItem(ESTADO);
-      indexedDB.deleteDatabase('byu-companion');
-      location.replace(RAIZ);
+      const aviso = sec.querySelector('#tel-estado');
+      b.disabled = true;
+      try {
+        const st = await (await memoriaP()).status();
+        if (st.pending || duranteBajada.size || bajando) {
+          aviso.textContent = 'Cambios pendientes. Sincroniza antes de desconectar.';
+          return;
+        }
+        const conflictos = (await db()).transaction('kv').objectStore('kv').getAllKeys();
+        const claves = await new Promise((ok, mal) => { conflictos.onsuccess = () => ok(conflictos.result); conflictos.onerror = () => mal(conflictos.error); });
+        if (claves.some(k => String(k).startsWith('conflictos:'))) {
+          aviso.textContent = 'Hay versiones locales sin revisar. Resuélvelas en la tarea antes de desconectar.';
+          return;
+        }
+        if (!b.dataset.seguro) {
+          b.dataset.seguro = '1';
+          aviso.textContent = 'Se borrará la memoria de este dispositivo. El código de conexión seguirá siendo válido.';
+          b.textContent = 'Confirmar desconexión';
+          return;
+        }
+        clearTimeout(subirTimer);
+        (await db()).close();
+        dbp = null;
+        await new Promise((ok, mal) => {
+          const r = indexedDB.deleteDatabase('byu-companion');
+          r.onblocked = () => { aviso.textContent = 'Cierra las demás pestañas de la app para terminar.'; };
+          r.onsuccess = () => ok();
+          r.onerror = () => mal(r.error);
+        });
+        localStorage.removeItem(CONEXION); localStorage.removeItem(ESTADO);
+        location.replace(RAIZ);
+      } catch { aviso.textContent = 'No se pudo confirmar el borrado. Vuelve a intentarlo.'; }
+      finally { b.disabled = false; }
     });
   }
 
@@ -565,7 +596,10 @@
     const p = propia(a.getAttribute('href') || '');
     if (!p) return;
     e.preventDefault();
-    volverA(p);
+    Promise.resolve(globalThis.BYU_MOVIL?.guardar?.()).then(() => volverA(p)).catch(() => {
+      const m = document.querySelector('#msg');
+      if (m) { m.hidden = false; m.textContent = 'No se pudo guardar. Vuelve a intentarlo.'; }
+    });
   }, true);
   // La lista recuerda dónde ibas. La posición se apunta mientras estás en la pantalla y se congela
   // al irte: lo que pase después (la transición, Safari subiéndola al mostrarla de nuevo) no la

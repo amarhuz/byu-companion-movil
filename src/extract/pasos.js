@@ -7,11 +7,12 @@
 // En la computadora no hace nada: sigue la página de siempre.
 
 import { sameUrl } from '../core/library.js';
-import { vigentePara } from '../core/avance.js';
+import { estadoEntregable, vigentePara } from '../core/avance.js';
 import { deliveryFresh } from './campos.js';
 import { paraClaudeCode } from './encargo.js';
 import { $, OUTLINE_KINDS, S } from './shared.js';
 
+let escuchando = false;
 let paso = 0;           // 0: sin pasos (computadora, o tarea entregada o cerrada)
 let carta = 0;          // la tarjeta del juego que se ve en Responder
 let esperando = 0;      // desde cuándo se espera el entregable (tras pulsar Escribir)
@@ -36,7 +37,7 @@ export const enPasos = () => paso > 0;
 
 /** Al abrir la tarea: en pasos desde el primer momento, salvo lo ya entregado (se ve entero). */
 export async function montarPasosSiToca() {
-  if (!movil() || !esTarea()) return;
+  if (!esTarea() || document.body.classList.contains('completa')) return;
   const { todoCache } = await chrome.storage.local.get('todoCache');
   const it = (todoCache?.items || []).find((x) => sameUrl(x.url) === sameUrl(S.data.url));
   if (it?.submitted || it?.excused) return;
@@ -61,7 +62,7 @@ function empezo() {
 
 /** Monta los pasos, o los repinta si ya están (task.js lo llama con cada barra de pasos). */
 export function montarPasos() {
-  if (!movil() || !esTarea()) return;
+  if (!esTarea() || document.body.classList.contains('completa')) return;
   if (paso) { pintar(); return; }
   paso = inicial();
   carta = Math.max(0, +leer('carta') || 0);
@@ -71,12 +72,33 @@ export function montarPasos() {
   barra.className = 'accion';
   barra.innerHTML = '<button class="sec" hidden></button><button class="main primary"></button>';
   barra.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.accion && !b.disabled) b.accion(); });
-  document.body.append(barra);
+  if (movil()) document.body.append(barra);
+  else {
+    const lateral = document.createElement('aside');
+    lateral.id = 'revision';
+    lateral.innerHTML = '<h2>Antes de entregar</h2><p class="fecha"></p><strong class="version"></strong><p class="nota-version"></p><details><summary>Rúbrica</summary><ul></ul></details>';
+    for (const r of S.data.rubric || []) {
+      const li = document.createElement('li');
+      li.textContent = [r.criterio, r.detalle].filter(Boolean).join(' · ');
+      lateral.querySelector('ul').append(li);
+    }
+    lateral.querySelector('details').hidden = !S.data.rubric?.length;
+    lateral.append(barra);
+    $('#steps').after(lateral);
+    $('#modo-tarea').hidden = false;
+    $('#vista-completa').onclick = () => {
+      const completa = document.body.classList.toggle('completa');
+      $('#vista-completa').textContent = completa ? 'Volver a los pasos' : 'Vista completa';
+      if (completa) { quitarPasos(); $('#modo-tarea').hidden = false; }
+      else montarPasos();
+    };
+  }
   $('#prep').insertAdjacentHTML('afterend', '<div id="avance-jg" class="avance-jg"><div class="lbl"><span></span><span></span></div><div class="pista"><i></i></div></div><p id="pasos-vacio" class="pasos-vacio" hidden></p>');
   // Escribir la tarea (desde la barra o desde la pantalla): al terminar se pasa solo al Entregable.
-  document.addEventListener('click', (e) => { if (paso && e.target.closest?.('#q-gen')) { esperando = Date.now(); ocupado = false; } }, true);
+  if (!escuchando) document.addEventListener('click', (e) => { if (paso && e.target.closest?.('#q-gen')) { esperando = Date.now(); ocupado = false; } }, true);
   // Lo que pinta el motor (una tarjeta tocada, un botón que espera, el entregable que llega)
   // repinta la barra. Antes de dibujarse: sin parpadeo de tarjetas.
+  escuchando = true;
   observador = new MutationObserver(pintar);
   for (const sel of ['#outline', '#rubric', '#entrega']) observador.observe($(sel), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class', 'open', 'hidden'] });
   pintar();
@@ -88,6 +110,8 @@ export function quitarPasos() {
   paso = 0;
   observador?.disconnect(); observador = null;
   barra?.remove(); barra = null;
+  $('#revision')?.remove();
+  $('#modo-tarea').hidden = true;
   $('#avance-jg')?.remove(); $('#pasos-vacio')?.remove();
   document.body.classList.remove('pasos');
   for (const k of ['paso', 'juego', 'primera', 'ultima']) delete document.body.dataset[k];
@@ -99,6 +123,10 @@ export function irPaso(n) {
   paso = n;
   apuntar('paso', n);
   pintar();
+  enfocarPaso();
+}
+
+function enfocarPaso() {
   const destino = [...document.querySelectorAll('.jg-card.actual h3, #brief h2, #outline h2, #outline .post, #rubric h2, #entrega h2')].find(el => el.offsetHeight) || $('#steps');
   destino.tabIndex = -1;
   destino.focus({ preventScroll: true });
@@ -109,10 +137,7 @@ function otraCarta(d) {
   carta += d;
   apuntar('carta', carta);
   pintar();
-  const destino = [...document.querySelectorAll('.jg-card.actual h3, #brief h2, #outline h2, #outline .post, #rubric h2, #entrega h2')].find(el => el.offsetHeight) || $('#steps');
-  destino.tabIndex = -1;
-  destino.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  enfocarPaso();
 }
 
 // ---------- Pintar: qué se ve y qué va abajo ----------
@@ -147,6 +172,14 @@ function pintar() {
   vacio();
   crecer();
   usados.clear();
+  const lateral = $('#revision');
+  if (lateral) {
+    const fecha = S.data.due && new Date(S.data.due);
+    lateral.querySelector('.fecha').textContent = [fecha && fecha.toLocaleString('es', {dateStyle:'medium',timeStyle:'short'}), S.data.points && S.data.points + ' pts'].filter(Boolean).join(' · ');
+    lateral.querySelector('.version').textContent = estadoEntregable(S.data) || (paso === 1 ? 'Revisa las instrucciones' : 'Responde las preguntas');
+    lateral.querySelector('.nota-version').textContent = notaVieja() ? 'La estimación corresponde a una versión anterior.' :
+      vigentePara(S.data, S.data.grading) ? 'Estimación vigente' : S.data.filled && !vigentePara(S.data, S.data.filled) ? 'La copia anterior no incluye tus cambios.' : 'La entrega se hace en Canvas.';
+  }
   const { main, sec } = accion(juego);
   poner(barra.querySelector('.main'), main);
   poner(barra.querySelector('.sec'), sec);

@@ -404,7 +404,7 @@ async function editarCampo(field) {
   if (field.classList.contains('editando')) {
     // Corrigiendo desde la vista en inglés, se sigue en inglés (con el aviso de "falta traducirlo").
     if (field.closest('.post.campos')?.dataset.lang === 'en') { try { sessionStorage.setItem('clang:' + S.data.id, 'en'); } catch { /* sin almacén */ } }
-    clearTimeout(saveTimer); readForm();
+    clearTimeout(saveTimer); saveTimer = null; readForm();
     await updateExtract(S.data.id, { campos: S.data.campos });
     renderCampos(); renderRubric();
     $(`#outline .field[data-f="${field.dataset.f}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -423,7 +423,13 @@ function scheduleSave() {
   const antes = deliveryFresh();
   readForm();
   if (antes !== deliveryFresh()) paintStatus();
-  saveTimer = setTimeout(() => updateExtract(S.data.id, { campos: S.data.campos }), 500);
+  saveTimer = setTimeout(guardarEdicion, 300);
+}
+
+export function guardarEdicion() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer); saveTimer = null;
+  return updateExtract(S.data.id, { campos: S.data.campos });
 }
 
 function paintStatus() {

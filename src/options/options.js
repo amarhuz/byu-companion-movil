@@ -139,7 +139,7 @@ async function paintSbEstado() {
     const text = !st.configured ? 'sin configurar (Configuración)'
       : !st.token ? 'configurada · el token se registra en la primera sincronización'
       : st.failedAt ? `la última subida falló ${ago(st.failedAt)}${st.error ? ` (${st.error})` : ''} · ${st.pending} cambios pendientes`
-      : (st.last ? `sincronizada ${ago(st.last)}` : 'aún no sincronizada') + (st.pending ? ` · ${st.pending} cambios pendientes` : '');
+      : (st.last ? `consultada ${ago(st.last)}` : 'aún no sincronizada') + (st.pending ? ` · ${st.pending} cambios pendientes` : '');
     setSt('sb', st.configured && st.token && !st.failedAt, text);
   } catch { setSt('sb', false, 'no responde'); }
 }
@@ -404,7 +404,10 @@ async function paintSitios() {
 async function paintSb() {
   try {
     const st = await ask('cloud-status');
-    $('#sb-status').textContent = !st.configured ? 'Sin configurar.' : `${st.token ? 'Token registrado' : 'Sin token todavía'} · ${st.last ? 'última sincronización ' + new Date(st.last).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' }) : 'aún no se ha sincronizado'} · ${st.pending} cambios pendientes`;
+    $('#sb-status').textContent = !st.configured ? 'Sin configurar.' : `${st.token ? 'Token registrado' : 'Sin token todavía'} · ${st.last ? 'última sincronización ' + new Date(st.last).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' }) : 'aún no se ha sincronizado'} · ${st.pending} cambios pendientes` +
+      (st.cambio ? ` · Último cambio recibido ${ago(st.cambio)}` : '') +
+      (st.subida ? ` · Subida confirmada ${ago(st.subida)}` : '') +
+      (st.buscar ? ` · ${st.buscar} por indexar para búsqueda` : '');
   } catch { $('#sb-status').textContent = ''; }
 }
 function wireSb() {
