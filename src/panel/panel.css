@@ -146,3 +146,6 @@ details.ask { display: block; }
 #deshacer button { min-height: 44px; color: var(--accent); }
 .marca-directa:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
 .fila ~ .fila { border-top: 1px solid var(--line-2); }
+
+
+@media (prefers-reduced-motion: reduce) { html.movil .fila { transition: none; } }

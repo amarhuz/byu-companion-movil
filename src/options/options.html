@@ -29,6 +29,36 @@
         </ul>
       </section>
 
+      <section class="card" id="actividad">
+        <h2>Actividad y privacidad <span class="saved" role="status" hidden></span></h2>
+        <p class="help" id="dispositivo"></p>
+        <div class="setting solo-extension">
+          <label class="lab" for="bg-check">Consultar avisos cada 4 horas<small id="bg-last">Incluye mensajes y calificaciones al iniciar Chrome.</small></label>
+          <label class="switch"><input id="bg-check" type="checkbox" /><span></span></label>
+        </div>
+        <div class="setting solo-extension">
+          <label class="lab" for="auto-sync">Sincronizar en segundo plano<small>Al iniciar Chrome, cada cuatro horas y tras editar. Si lo apagas, abre Tareas o sincroniza manualmente antes de cambiar de dispositivo.</small></label>
+          <label class="switch"><input id="auto-sync" data-actividad="sync" type="checkbox" /><span></span></label>
+        </div>
+        <div class="setting solo-extension">
+          <label class="lab" for="auto-prep">Preparar la semana con IA<small>Mientras Tareas esté abierta. Al apagarlo se prepara solo lo que abras o solicites.</small></label>
+          <label class="switch"><input id="auto-prep" data-actividad="preparar" type="checkbox" /><span></span></label>
+        </div>
+        <div class="setting solo-extension">
+          <label class="lab" for="auto-model">Buscar modelos nuevos<small>Al consultar los avisos o abrir Tareas.</small></label>
+          <label class="switch"><input id="auto-model" data-actividad="modelos" type="checkbox" /><span></span></label>
+        </div>
+        <div class="setting">
+          <label class="lab" for="auto-index">Preparar búsqueda en la nube<small>Envía título y fragmentos a OpenAI. Se configura por dispositivo.</small></label>
+          <label class="switch"><input id="auto-index" data-actividad="indice" type="checkbox" /><span></span></label>
+        </div>
+        <details><summary>Datos y diagnóstico local</summary>
+          <p class="help">Supabase guarda páginas, borradores, índice, marcas y subtítulos. Elimina páginas en Guardado y sincroniza para retirar su contenido de la memoria activa. Desconectar borra la copia del teléfono, el código sigue vigente.</p>
+          <p class="help">El puente consulta Canvas y gestiona su llave. La traducción del teléfono, la redacción y la búsqueda por contenido usan la nube. El envío a Canvas es manual.</p>
+          <p class="help" id="rendimiento"></p>
+        </details>
+      </section>
+
       <!-- Solo en el teléfono (docs/14-movil.md): la rellena la plataforma del teléfono. -->
       <section id="telefono" class="card solo-movil">
         <h2>Este teléfono</h2>
@@ -92,12 +122,6 @@
 
         <section id="servicios" class="card solo-extension">
           <h2>Servicios y claves <span class="saved" hidden>Guardado</span></h2>
-
-          <h3>Canvas</h3>
-          <div class="setting">
-            <div class="lab">Revisar cada 4 horas<small id="bg-last">Anuncios, mensajes y calificaciones nuevas; el numerito en el icono.</small></div>
-            <label class="switch"><input id="bg-check" type="checkbox" /><span></span></label>
-          </div>
 
           <h3>Nube</h3>
           <div class="setting">

@@ -7,7 +7,7 @@
 // campusnexus.cloud (13-10): el sistema académico (Anthology) que el portal de BYU-Pathway
 // incrusta en un marco (portal.byupathway.edu › Links, documentos…); sin él, el texto de esos
 // marcos no se podía traducir. Como Canvas (instructure.com), es de BYU aunque el dominio no lo diga.
-export const BYU_SITES = ['*://*.byupathway.edu/*', '*://*.byupathway.org/*', '*://*.instructure.com/*', '*://*.zoom.us/*', '*://*.campusnexus.cloud/*'];
+export const BYU_SITES = ['*://*.byupathway.edu/*', '*://*.byupathway.org/*', '*://*.instructure.com/*', '*://*.campusnexus.cloud/*'];
 
 // Patrón de coincidencia de Chrome → expresión regular. La ruta incluye la consulta (?v=…),
 // como en Chrome.

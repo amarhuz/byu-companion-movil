@@ -43,14 +43,16 @@ const KIND_LABEL = { assignments: 'Tarea', pages: 'Lectura', discussion_topics: 
 // estaba en ninguna parte (el plan ponia "[falta: nombre del instructor]").
 async function courseName(origin, courseId) {
   const key = 'courseNames';
-  const { [key]: cache = {} } = await chrome.storage.local.get(key);
+  // Al guardar desde una página el script aislado no tiene acceso al almacén del perfil.
+  const cacheLocal = !!globalThis.BYU_MOVIL || !/^https?:$/.test(globalThis.location?.protocol);
+  const { [key]: cache = {} } = cacheLocal ? await chrome.storage.local.get(key) : {};
   const hit = cache[courseId];
   if (hit?.profes && Date.now() - hit.at < 864e5) return hit.name;
   const course = await api(origin, `/courses/${courseId}?include[]=teachers`).catch(() => null);
   const name = course?.name || hit?.name || `Curso ${courseId}`;
   const profes = (course?.teachers || []).map((t) => t?.display_name || t?.name).filter(Boolean);
   cache[courseId] = { name, profes, at: Date.now() };
-  await chrome.storage.local.set({ [key]: cache });
+  if (cacheLocal) await chrome.storage.local.set({ [key]: cache });
   return name;
 }
 

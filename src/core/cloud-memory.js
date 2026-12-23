@@ -206,7 +206,7 @@ async function subir({ all = false, reintentar = false } = {}) {
   const local = all ? await chrome.storage.local.get(null) : await chrome.storage.local.get(Object.keys(st.dirty));
   // Lo que acaba de bajar de la nube no se vuelve a subir (evita el ping-pong entre equipos).
   st.pulled = st.pulled || {};
-  const keys = (all ? Object.keys(local).filter(isMemoryKey) : Object.keys(st.dirty)).filter((k) => !(st.pulled[k] && st.pulled[k] === hash(JSON.stringify(local[k] ?? null))));
+  const keys = (all ? [...new Set([...Object.keys(local), ...Object.keys(st.dirty)])].filter(isMemoryKey) : Object.keys(st.dirty).filter(isMemoryKey)).filter((k) => !(st.pulled[k] && st.pulled[k] === hash(JSON.stringify(local[k] ?? null))));
   for (const k of Object.keys(st.dirty)) if (!keys.includes(k)) delete st.dirty[k];
   if (!keys.length) { await setState(st); return 0; }
   // Lo que otro aparato escribió después de lo último que este vio se junta, no se pisa (arriba: juntar).
@@ -321,7 +321,11 @@ async function aplicar(c, st, rows) {
   Object.assign(st.dirty, (await state()).dirty);
   for (const row of rows) {
     if (st.dirty[row.key]) continue; // lo de aquí sin subir: al subir se junta con esto (juntar)
-    if (row.deleted) { remove.push(row.key, BASE + row.key); delete st.pulled[row.key]; }
+    if (row.deleted) {
+      remove.push(row.key, BASE + row.key);
+      st.pulled[row.key] = huellaDe(null);
+      delete st.indexar[row.key]; delete st.emb[row.key];
+    }
     else {
       let v = row.value;
       const base = ahora[BASE + row.key]?.f;

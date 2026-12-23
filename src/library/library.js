@@ -13,10 +13,13 @@ const KIND_LABEL = { 'Página': 'Lectura' }; // nombres viejos → nombre actual
 
 let items = [];
 let query = '';
+let matriculados = new Set();
 
 init().catch((err) => note(err?.message || String(err)));
 
 async function init() {
+  const { matriculaCache } = await chrome.storage.local.get('matriculaCache');
+  matriculados = new Set((matriculaCache?.cursos || []).map(c => String(c.id)));
   items = await mantenerIndice();
   $('#q').addEventListener('input', () => { query = fold($('#q').value.trim()); render(); });
   // Buscar por significado: la nube vectoriza la pregunta y Supabase devuelve lo mas parecido.
@@ -68,7 +71,11 @@ function render() {
   const sortKey = (e) => (e.dueAt ? Date.parse(e.dueAt) : Infinity);
   // Curso "en marcha": alguna entrega a menos de 45 dias de hoy. Lo demas (cursos futuros
   // traidos del Resource Center, cursos pasados) queda plegado.
-  const active = (l) => l.some((e) => e.dueAt && Math.abs(Date.parse(e.dueAt) - now) < 45 * DAY);
+  const active = l => l.some(e => {
+    const curso = /\/courses\/(\d+)\//.exec(e.url || '')?.[1];
+    if (curso && matriculados.size) return matriculados.has(curso);
+    return e.dueAt && Math.abs(Date.parse(e.dueAt) - now) < 45 * DAY;
+  });
   const row = (e, weekDue) => {
     const due = e.dueAt ? Date.parse(e.dueAt) : weekDue;
     const kind = KIND_LABEL[e.kind] || e.kind || '';

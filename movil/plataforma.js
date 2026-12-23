@@ -670,12 +670,25 @@
   // lección…") lleva debajo unas líneas grises que laten donde va a aparecer el contenido
   // (tokens.css: .cargando). Cualquier ".wait" que termine en "…" es una espera; si su texto cambia
   // (llegó el contenido o un error), deja de serlo solo.
-  const esperas = () => { for (const w of document.querySelectorAll('.wait')) { const si = /…\s*$/.test(w.textContent); if (w.classList.contains('cargando') !== si) w.classList.toggle('cargando', si); } };
-  let esperaPendiente = false;
+  const actualizarEspera = w => {
+    w.classList.toggle('cargando', /…\s*$/.test(w.textContent));
+    if (!w.hasAttribute('role')) w.setAttribute('role', 'status');
+  };
   addEventListener('DOMContentLoaded', () => {
-    new MutationObserver(() => { if (!esperaPendiente) { esperaPendiente = true; queueMicrotask(() => { esperaPendiente = false; esperas(); }); } })
-      .observe(document.body, { childList: true, subtree: true, characterData: true });
-    esperas();
+    new MutationObserver(registros => {
+      const afectadas = new Set();
+      for (const r of registros) {
+        const padre = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+        const espera = padre?.closest('.wait');
+        if (espera) afectadas.add(espera);
+        for (const n of r.addedNodes) if (n.nodeType === 1) {
+          if (n.matches('.wait')) afectadas.add(n);
+          for (const w of n.querySelectorAll('.wait')) afectadas.add(w);
+        }
+      }
+      for (const w of afectadas) actualizarEspera(w);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    document.querySelectorAll('.wait').forEach(actualizarEspera);
   });
 
   // El menú "•••" es una hoja sobre la página atenuada (tokens.css): tocar fuera la cierra.

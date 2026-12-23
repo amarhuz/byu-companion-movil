@@ -34,6 +34,7 @@ let courseFilter = ''; // '' = todos
 let matricula = [], cursos = [], filtros = {};
 let abiertas = false;
 let secuencia = 0;
+let medida = false;
 const periodo = () => origin + '/' + [...new Set(matricula.map(c => c.term || c.id))].sort().join('|');
 const deCurso = f => {
   if (f.courseId) return cursos.find(c => c.id === String(f.courseId));
@@ -286,13 +287,17 @@ async function rehacerSemana() {
 
 async function prepararSemana({ rehaciendo = false } = {}) {
   if (!origin || preparing || globalThis.BYU_MOVIL) return;
+  if (!rehaciendo && (await getSettings()).actividad?.preparar === false) return;
+  if (preparing) return;
   preparing = true;
   let changed = false;
   let showTimer = null;
   try {
     // Primero lo que ya preparó el otro aparato (la nube): si no, el teléfono rehacía lo que la
     // computadora ya tenía listo (y pagaba la IA dos veces), y al revés.
-    await nubeLista();
+    // Evita generar en paralelo a una bajada que aún podría traer ese trabajo.
+    const resultado = await nube;
+    if (!resultado || (await chrome.storage.local.get('cloudSync')).cloudSync?.failedAt) return;
     const { ordered, unseen } = await deLaSemana();
     // "Preparando la semana: 3 de 9" (sin girar nada): abrir algo antes de que llegue su
     // turno lo genera en ese momento, y sin esto no se sabia por que (22-09). Solo aparece
@@ -306,7 +311,7 @@ async function prepararSemana({ rehaciendo = false } = {}) {
     await prepararCola(origin, ordered, (it, ok) => { if (ok) changed = true; done++; label(); });
     for (const a of unseen) {
       try { if (await prepararAnuncio(a.url)) changed = true; }
-      catch (err) { console.warn('[BYU Companion] preparar anuncio', a.title, err?.message); }
+      catch (err) { console.warn('[BYU Companion] No se pudo preparar un anuncio.'); }
       done++; label();
     }
   } finally {
@@ -447,7 +452,7 @@ async function renderTareas(turno) {
   const dias = new Map();
   for (const it of sortWork(dated)) { const d = dayStart(at(it)); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(it); }
   const grupos = [...dias].map(([d, its]) => grupo(diaDe(d, now), its.map(fila), d === dayStart(now) ? 'today' : ''));
-  out.push(grupos.shift() || '', atrasadas, ...grupos);
+  out.push(atrasadas, ...grupos);
   out.push(askGatheringDay(settings));
   if (undated.length) out.push(grupo('Sin fecha', sortWork(undated).map(fila)));
   if (!pending.length && !refreshFailed && !todoState?.partial) {
@@ -463,6 +468,10 @@ async function renderTareas(turno) {
   $('#out').innerHTML = out.join('');
   wire();
   programarPlazos(now);
+  if (!medida && $('#out .fila')) {
+    medida = true;
+    chrome.storage.local.set({ ultimaLista: { ms: Math.round(performance.now()), cursos: cursos.length, filas: $('#out').querySelectorAll('.fila').length } }).catch(() => {});
+  }
 }
 
 // Un temporizador para toda la lista. Mientras no cambie el grupo de día
@@ -823,7 +832,10 @@ async function open(a) {
     // Si ya está en la biblioteca y es de hoy, se reutiliza; si no, se saca de nuevo. Un
     // anuncio no cambia: el guardado vale siempre (con sus videos y Destacados preparados).
     const known = (await listExtracts()).find((e) => e.url === url || e.url === ref.url);
-    let id = known && (Date.now() - known.at < DAY || known.kind === 'Anuncio') ? known.id : null;
+    const clave = known && 'extract:' + known.id;
+    const conflicto = clave && 'conflictos:' + clave;
+    const local = known ? await chrome.storage.local.get(['cloudSync', conflicto]) : {};
+    let id = known && (Date.now() - known.at < DAY || known.kind === 'Anuncio' || local.cloudSync?.dirty?.[clave] || local[conflicto]?.length) ? known.id : null;
     // Lecturas extraidas antes de que la vista abriera la leccion real: se vuelven a sacar.
     if (id && ref.kind === 'pages') { const d = await getExtract(id).catch(() => null); if (d && d.lessonUrl === undefined) id = null; }
     if (!id) {

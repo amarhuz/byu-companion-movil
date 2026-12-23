@@ -65,6 +65,11 @@ function loadForm() {
   $('#enabled').checked = s.enabled !== false;
   for (const box of document.querySelectorAll('[data-module]')) box.checked = !!s.modules?.[box.dataset.module];
   $('#bg-check').checked = s.backgroundCheck !== false;
+  for (const b of document.querySelectorAll('[data-actividad]')) b.checked = s.actividad?.[b.dataset.actividad] !== false;
+  $('#dispositivo').textContent = (globalThis.BYU_MOVIL ? 'Este teléfono' : 'Este Mac') + (s.supabase?.token ? ' · vinculado' : ' · sin vincular');
+  chrome.storage.local.get('ultimaLista').then(({ ultimaLista: m }) => {
+    $('#rendimiento').textContent = m ? `Última apertura · ${m.ms} ms hasta la primera tarea · ${m.cursos} cursos · ${m.filas} filas. Solo en este dispositivo.` : 'Sin mediciones de Tareas todavía.';
+  });
   $('#sb-url').value = s.supabase?.url || '';
   $('#sb-key').value = s.supabase?.key || '';
 }
@@ -77,7 +82,8 @@ function wireForm() {
   $('#cloud-show').addEventListener('click', () => { const i = $('#cloud-apiKey'); i.type = i.type === 'password' ? 'text' : 'password'; $('#cloud-show').textContent = i.type === 'password' ? 'Mostrar' : 'Ocultar'; });
   bind('#enabled', 'idioma', (v) => ({ enabled: v }));
   for (const box of document.querySelectorAll('[data-module]')) bind(`[data-module="${box.dataset.module}"]`, 'idioma', (v) => ({ modules: { [box.dataset.module]: v } }));
-  bind('#bg-check', 'servicios', (v) => ({ backgroundCheck: v }), { after: (v) => ask('background-check', { on: v }).catch(() => {}) });
+  for (const b of document.querySelectorAll('[data-actividad]')) bind('#' + b.id, 'actividad', v => ({ actividad: { [b.dataset.actividad]: v } }));
+  bind('#bg-check', 'actividad', (v) => ({ backgroundCheck: v }), { after: (v) => ask('background-check', { on: v }).catch(() => {}) });
   bind('#cloud-transcribe', 'servicios', (v) => ({ cloud: { transcribeModel: v || 'whisper-1' } }));
   bind('#sb-url', 'servicios', (v) => ({ supabase: { url: v.replace(/\/+$/, '') } }), { after: async (v) => { await grantOrigin(v); paintSb(); } });
   bind('#sb-key', 'servicios', (v) => ({ supabase: { key: v } }), { after: paintSb });
@@ -415,7 +421,7 @@ function wireSb() {
     setMsg('#sb-msg', 'Sincronizando…');
     try {
       const st = await ask('cloud-status').catch(() => ({}));
-      const r = await ask('cloud-sync', { all: !st.last });
+      const r = await ask('cloud-sync', { all: !st.last, reintentar: true });
       setMsg('#sb-msg', r.configured ? `Listo: ${r.up} subidas, ${r.down} bajadas.` : 'Sin configurar.', 'ok');
     } catch (err) { setMsg('#sb-msg', 'No se pudo: ' + (err?.message || err), 'bad'); }
     paintSb(); paintSbEstado();

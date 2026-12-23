@@ -43,7 +43,7 @@ function continuidad() {
     const texto = aviso || (cambiado ? 'Hay cambios de otro dispositivo. Vuelve a abrir la tarea para revisarlos.' :
       guardando ? 'Guardado aquí · pendiente de sincronizar' : '');
     if (estado.textContent !== texto) estado.textContent = texto;
-    btn.hidden = consultando || !(guardando || cambiado || aviso);
+    btn.hidden = consultando || !(guardando || cambiado || aviso.includes('sincronizar'));
     btn.textContent = cambiado ? 'Volver a abrir' : 'Sincronizar';
     versiones.hidden = pendientes.length === 0;
     box.hidden = !texto && versiones.hidden;
